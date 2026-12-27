@@ -46,12 +46,23 @@ void setup() {
   fast_rng.begin(radio_get_rng_seed());
 
   // the radio has set up the SPI bus already
+  bool late = false;
   while (!SD.begin(PIN_SD_CS, SPI, 25000000)) {
+    late = true;
     ui_task.splash("Insert an SD card formatted as FAT32. Your identity, contacts and messages are kept on it.", true);
     delay(1500);
   }
+  if (late) { // it may not sit firmly yet, and a failed read would look like a card without an identity
+    delay(1000);
+    ESP.restart();
+  }
   ui_task.splash("Reading the card");
   board.readKeyboardLayout(SD);
+  if (!store.identitySafe()) {
+    ui_task.splash("Cannot read your identity on the card. If this stays, restore the folder \"identity\" from a copy.", true);
+    delay(4000);
+    ESP.restart();
+  }
   store.begin();
   the_mesh_cp.begin();
   NodePrefs *prefs = the_mesh_cp.getNodePrefs();
@@ -78,6 +89,7 @@ void setup() {
     if (!web_task.begin(running, s, the_mesh_cp.self_id.pub_key, cookie)) ui_task.app.toast("The web page could not start", gfx::BAD, 6000);
     ui_task.address = web_task.address();
     ui_task.hotspot = web_task.hotspot();
+    ui_task.webKey = web_task.key();
     web_task.stackLeft = &ui_task.webStack;
     if (running == Link::Hotspot || the_mesh_cp.ui.apps) { // on the hotspot everybody has given the password already
       auto *wifi = new SerialWifiInterface();

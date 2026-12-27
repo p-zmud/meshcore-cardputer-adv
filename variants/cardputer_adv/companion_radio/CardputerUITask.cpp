@@ -58,7 +58,7 @@ void CardputerUITask::loop() {
 
   const UiPrefs &u = the_mesh_cp.ui;
   if (display_on && u.screenOff) {
-    uint32_t idle = t - lastTouch, off = u.screenOff * 1000u;
+    uint32_t idle = millis() - lastTouch, off = u.screenOff * 1000u; // not t: a key may have come after it
     if (idle >= off) {
       display.turnOff();
       board.getSpeaker()->sleep();
@@ -90,11 +90,11 @@ void CardputerUITask::keys() {
     wake();
     if (slept) continue; // the first key only turns the screen on
     held.key = Keyboard::KEY_NONE;
+    repeats = 0;
     int k = e.key;
     if (k == Keyboard::ARROW_UP || k == Keyboard::ARROW_DOWN || k == Keyboard::ARROW_LEFT || k == Keyboard::ARROW_RIGHT || k == Keyboard::KEY_BACKSPACE) {
       held = e;
       repeatAt = t + 400;
-      repeats = 0;
     }
     press(e);
   }
@@ -197,7 +197,7 @@ void CardputerUITask::sound(Sound s) {
   if (!v || the_mesh_cp.getNodePrefs()->buzzer_quiet) return; // a phone can silence it too
   float loud = v * v / 100.0f; // even steps for the ear
   auto *sp = board.getSpeaker();
-  auto tone = [&](int hz, int length, float part) { sp->queueTone(hz, length, loud * part); soundEnds = millis() + length + 100; };
+  auto tone = [&](int hz, int length, float part) { sp->queueTone(hz, length, loud * part); soundAt = millis(); soundFor = length + 300; };
   switch (s) {
     case Sound::Key: tone(3200, 12, 0.25f); break;
     case Sound::Message: tone(1760, 70, 0.8f); tone(2349, 90, 0.8f); break;
@@ -260,6 +260,7 @@ void CardputerUITask::status(Status &s) {
   s.link = link;
   text::copy(s.address, sizeof s.address, address);
   text::copy(s.hotspot, sizeof s.hotspot, hotspot);
+  text::copy(s.webKey, sizeof s.webKey, webKey);
   s.pin = pin;
   s.received = radio_driver.getPacketsRecv();
   s.sent = radio_driver.getPacketsSent();
@@ -330,7 +331,7 @@ void CardputerUITask::apply(const Settings &s, bool save) {
   u.screenOff = s.screenOff;
   u.light = s.light;
   u.wake = s.wake;
-  u.volume = s.volume;
+  if (s.volume || !p.buzzer_quiet) u.volume = s.volume; // silenced by a phone: remember how loud it was
   p.buzzer_quiet = !s.volume;
   u.clicks = s.clicks;
   u.hotspot = s.link == Link::Hotspot;

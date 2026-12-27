@@ -103,7 +103,10 @@ void App::scrollbar(int count, int visible, int top, int y0, int h) {
 // ------------------------------------------------------------------ tabs
 void App::drawChats() {
   buildRows();
+  auto key = [&](int i, uint8_t *k) { chatRowKey(i, k); };
+  follow(chatsPos, rowCount, key, false);
   moveIn(chatsPos, rowCount, 4, 0);
+  hold(chatsPos, rowCount, key);
   header("Chats");
   auto &st = b.chats();
   if (!rowCount) { emptyNote("No chats yet", "Opt opens the menu: add a channel, or pick a person in Nodes"); return; }
@@ -160,7 +163,10 @@ void App::drawChats() {
 
 void App::drawNodes() {
   if (!orderAt || b.ms() - orderAt > (sortBy == Do::SortName ? 30000u : 5000u)) buildNodes();
+  auto key = [&](int i, uint8_t *k) { nodeRowKey(i, k); };
+  follow(nodesPos, orderCount, key, false);
   moveIn(nodesPos, orderCount, 7, 0);
+  hold(nodesPos, orderCount, key);
   char t[48];
   if (filter.empty()) snprintf(t, sizeof t, "%s %d", showOnly == Do::ShowPeople ? "People" : showOnly == Do::ShowRepeaters ? "Repeaters" : showOnly == Do::ShowRooms ? "Rooms" : "Nodes", orderCount);
   else snprintf(t, sizeof t, "%s_ %d", filter.c_str(), orderCount);
@@ -196,7 +202,10 @@ void App::drawHeard() {
   auto &tab = b.heard();
   int n = tab.sorted(idx);
   char t[96], a[16];
+  auto key = [&](int i, uint8_t *k) { heardKey(tab.at(idx[i]), k); };
+  follow(heardPos, n, key, false);
   moveIn(heardPos, n, 4, 0);
+  hold(heardPos, n, key);
   snprintf(t, sizeof t, "Heard %d", n);
   header(t);
   if (!n) {
@@ -253,10 +262,10 @@ void App::drawLive() {
     int y = 76 + i * 14;
     ago(p.ms, t, sizeof t);
     put(canvas, XS, 24, y, t, DIM, 24, RIGHT);
-    put(canvas, S, 29, y, radio::typeName(p.type), packetColor(p.type), 57);
+    put(canvas, S, 29, y, radio::typeName(p.type), packetColor(p.type), 62);
     if (p.from.len) hashName(p.from.key, p.from.len, t, sizeof t);
     else snprintf(t, sizeof t, p.flood ? "unknown" : "routed");
-    put(canvas, S, 90, y, t, p.from.len ? TXT : FAINT, 76);
+    put(canvas, S, 94, y, t, p.from.len ? TXT : FAINT, 74);
     if (p.flood) hopsText(p.hops, t, sizeof t); else t[0] = 0;
     put(canvas, XS, 210, y, t, DIM, 42, RIGHT);
     snprintf(t, sizeof t, "%.0f", p.snr4 / 4.0);
@@ -274,10 +283,10 @@ void App::paraBegin(int bottom) {
 
 void App::para(const char *label, const char *t, Color c, const Font &f) {
   char d[420];
-  Line l[12];
+  Line l[24];
   text::drawable(d, sizeof d, t);
   int x = label ? 66 : 6, step = &f == &M ? 16 : &f == &L ? 21 : 14;
-  int n = wrap(canvas, f, d, W - x - 8, l, 12);
+  int n = wrap(canvas, f, d, W - x - 8, l, 24);
   if (label && paraY > TOP - 16 && paraY < paraBottom) put(canvas, S, 6, paraY + 11, label, DIM, 58);
   for (int i = 0; i < n; i++, paraY += step) {
     if (paraY > TOP - step && paraY < paraBottom) line(canvas, f, x, paraY + step - 3, d, l[i], c);
@@ -363,7 +372,7 @@ void App::drawNode() {
     snprintf(t, sizeof t, "%s ago" DOT "%d dBm" DOT "SNR %.1f" DOT "%u packet%s", a, st->rssi, st->snr4 / 4.0, (unsigned)st->count, st->count == 1 ? "" : "s");
     int k = radio::bars(st->snr4 / 4.0f, s.sf);
     para("Heard", t, snrColor(k));
-    if (st->answered) { snprintf(t, sizeof t, "yes, SNR %.1f there", st->back4 / 4.0); para("Hears you", t, GOOD); }
+    if (st->answered) { snprintf(t, sizeof t, "you, with SNR %.1f", st->back4 / 4.0); para("It hears", t, GOOD); }
   } else para("Heard", "never directly since the start", DIM);
 
   Advert ad;
@@ -488,6 +497,7 @@ App::Bubble App::measure(int i, Line *lines) {
   bubbleText(i, t, sizeof t, name, sizeof name);
   r.lines = wrap(canvas, S, t, BUBBLE - 12, lines, 12);
   bubbleMeta(m, meta, sizeof meta, c);
+  r.cut = r.lines == 12 && t[lines[11].at + lines[11].len + strspn(t + lines[11].at + lines[11].len, " ")];
   int mw = meta[0] ? width(canvas, XS, meta) + (strstr(meta, "\xE2\x9C") ? 10 : 6) : 0, last = 0;
   for (int k = 0; k < r.lines; k++) {
     char one[200];
@@ -495,6 +505,7 @@ App::Bubble App::measure(int i, Line *lines) {
     last = width(canvas, S, one);
     r.w = std::max(r.w, last);
   }
+  if (r.cut) last = r.w = BUBBLE - 12;
   if (last + mw <= BUBBLE - 12) r.w = std::max(r.w, last + mw);
   else { r.metaBelow = true; r.w = std::max(r.w, mw); }
   if (name[0]) {
@@ -535,7 +546,10 @@ void App::drawBubble(int i, int y, bool selected) {
   else if (!m.out && text::mentions(m.text, s.name)) canvas.drawRoundRect(x, y, r.w, h, 4, (uint32_t)WARN);
   int ty = y + 2;
   if (r.name) { put(canvas, XS, x + 6, ty + 9, name, nameColor(name), r.w - 12); ty += 11; }
-  for (int k = 0; k < r.lines; k++, ty += STEP) line(canvas, S, x + 6, ty + 11, t, l[k], TXT);
+  for (int k = 0; k < r.lines; k++, ty += STEP) {
+    if (r.cut && k == r.lines - 1) put(canvas, S, x + 6, ty + 11, t + l[k].at, TXT, BUBBLE - 12); // ends with dots, the details show all of it
+    else line(canvas, S, x + 6, ty + 11, t, l[k], TXT);
+  }
   int my = r.metaBelow ? ty + 9 : ty - 3, mx = x + r.w - 6;
   char *mark = strstr(meta, "\xE2\x9C"); // the tick is too thin in the smallest font
   if (mark) { mx -= put(canvas, S, mx, my, mark, mc, 14, RIGHT); *mark = 0; }
@@ -546,6 +560,7 @@ void App::drawChat() {
   auto &st = b.chats();
   char t[48] = "";
   keepSelection();
+  if (!st.newer()) st.markRead(isChannel, chatKey); // also what came while a menu or a dark screen covered it
   loadChatInfo();
   if (!isChannel) {
     static Contact c;

@@ -15,7 +15,7 @@
 
 namespace chat {
 
-constexpr int TEXT_MAX = 165; // MeshCore allows 160 bytes
+constexpr int TEXT_MAX = 200; // MeshCore allows 160 bytes, a post in a room comes with the name of its author
 constexpr int VIA_MAX = 24;   // bytes of path kept per message
 
 enum class State : uint8_t { None, Sending, Sent, Delivered, Failed };

@@ -1,3 +1,22 @@
+# Plus 1.0.0 (not released yet)
+
+First version of the fork, based on MultiMote's 2026.10.1 with MeshCore 1.18.0.
+
+* New screens: Chats, Nodes, Heard, Live and Status, one menu on `Opt`, dark and light colours, no flicker
+* Messages keep their state, signal, route and the stations that relayed them, also after a restart
+* Writing goes on while a message is being sent, up to 4 wait their turn
+* A confirmation that comes late counts, the message is not sent again
+* Heard: stations received directly, with signal and whether they hear you
+* Ping shows the signal of every hop and works with 1, 2 and 3 byte path hashes
+* Contacts: sorting by distance, filters, stars, delete, route with names
+* Channels: add, join `#topics`, share by QR code, mute, remove
+* Settings on the device: country, radio, brightness, colours, screen time, volume
+* Own hotspot, and a web page with chats, stations, packets and settings
+* Apps over Wi-Fi (TCP port 5000) have to be switched on, they need no password
+* Polish letters on `Alt`, without a layout file
+* A missing SD card or LoRa cap no longer needs a restart
+* Tests on a computer
+
 # 2026.10.1
 
 * Fix contact hop count display.

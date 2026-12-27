@@ -42,7 +42,11 @@ private:
     Message, Ping, Join, ForgetRoute, Star, Unstar, RemoveContact, Reply, Resend, ToBox,
   };
   struct Item { const char *label; Do what; };
-  struct ListPos { int sel = 0, top = 0; };
+  struct ListPos {
+    int sel = 0, top = 0;
+    bool moved = false, known = false; // by the user; key is valid
+    uint8_t key[8];                    // of the chosen entry as it was drawn
+  };
   enum class Set : uint8_t {
     HYou, Name, SharePos, Tz, Clock, HRadio, Preset, Freq, Bw, Sf, Cr, Power, Hash, Scope, HScreen, Bright, Off, Theme, Wake,
     HSound, Volume, Clicks, HLink, Link, Ssid, Password, WebKey, Apps, Pin, HDevice, Gps, Sleep, AutoAdd, Battery, COUNT
@@ -59,6 +63,7 @@ private:
   void push(Page p);
   void pop();
   void home();
+  bool goingHome = false;
   void setTab(int t);
 
   char toastText[96];
@@ -82,6 +87,26 @@ private:
   void buildNodes();
   void moveIn(ListPos &p, int count, int visible, int delta);
   bool listKey(const KeyInput &k, ListPos &p, int count, int visible);
+  /** Lists change their order on their own. Finds the chosen entry again, false when it is gone.
+   *  A choice nobody has moved stays at the top of the list, but a key press always means what was drawn. */
+  template <typename F> bool follow(ListPos &p, int n, F keyOf, bool pressed) {
+    if (!p.known) return true;
+    uint8_t k[8];
+    for (int i = -1; i < n; i++) {
+      int at = i < 0 ? p.sel : i;
+      if (at >= n) continue;
+      keyOf(at, k);
+      if (memcmp(k, p.key, 8)) continue;
+      if (pressed || p.moved) p.sel = at;
+      return true;
+    }
+    p.known = false;
+    return false;
+  }
+  template <typename F> void hold(ListPos &p, int n, F keyOf) { if ((p.known = p.sel < n)) keyOf(p.sel, p.key); }
+  void chatRowKey(int i, uint8_t k[8]);
+  void nodeRowKey(int i, uint8_t k[8]);
+  static void heardKey(const radio::Station &st, uint8_t k[8]);
 
   // conversation
   bool isChannel = false;
@@ -130,7 +155,7 @@ private:
   char newChannel[33];
   void openEdit(Ask a, const char *title, const char *hint, const char *value, size_t limit);
   void editDone();
-  char qrText[160], qrTitle[34], qrNote[80];
+  char qrText[176], qrTitle[34], qrNote[80];
   void showQr(const char *title, const char *text, const char *note);
   void showWebPage();
 
@@ -172,7 +197,7 @@ private:
   void para(const char *label, const char *t, gfx::Color c = gfx::TXT, const gfx::Font &f = gfx::S);
   void paraEnd();
 
-  struct Bubble { int h, w, lines; bool day, name, metaBelow; };
+  struct Bubble { int h, w, lines; bool day, name, metaBelow, cut; };
   void bubbleText(int i, char *t, size_t n, char *name, size_t nameSize);
   void bubbleMeta(const chat::Message &m, char *t, size_t n, gfx::Color &c);
   Bubble measure(int i, gfx::Line *lines);

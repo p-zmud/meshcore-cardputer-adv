@@ -1,167 +1,123 @@
-## MeshCore Cardputer-Adv + Cap LoRa-1262 variant
+# MeshCore Plus for the Cardputer ADV
 
-![photo](images/logo.jpg)
+[MeshCore](https://github.com/meshcore-dev/MeshCore) companion firmware for the **M5Stack Cardputer ADV** with the **Cap LoRa-1262** and an SD card. Chat over LoRa from the keyboard, see who your radio really hears, and open the same chats in a browser.
 
-![settings](images/settings.jpg)
+It is a fork of [MultiMote/meshcore-cardputer-adv](https://github.com/MultiMote/meshcore-cardputer-adv), whose work on the board, keyboard, sound and power saving it is built on. The screens, message storage and web page are new.
 
-![chat](images/chat.jpg)
+![Nine screens: chats, a channel, a direct message being sent, details of a sent message, stations by distance, one station, stations heard directly, live packets and the result of a ping](images/screens.png)
 
-![ping](images/ping.jpg)
-
-This variant designed to not change the original codebase. I tried to make the implementation as clean as possible.
-
-### Building
-
-MeshCore is included as a git submodule, so clone with submodules (or fetch them first):
-
-```bash
-git clone --recurse-submodules https://github.com/MultiMote/meshcore-cardputer-adv.git
-# or, in an existing clone:
-git submodule update --init --recursive
-```
-
-Build:
-
-```bash
-platformio run --environment cardputer_adv_companion_radio_ble
-```
-
-Build and flash:
-
-```bash
-platformio run --target upload --environment cardputer_adv_companion_radio_ble
-```
-
-### Flashing pre-build binaries
-
-1. Grab .bin file from [Releases](https://github.com/MultiMote/meshcore-cardputer-adv/releases) page. The "merged" firmware will not erase your settings because they are stored on the SD card.
-2. Flash with https://meshcore.io/flasher or with any other ESP32S3 flaser.
-
-### State
+<sub>All names and positions in the pictures are made up.</sub>
 
 > [!WARNING]
-> Firmware is under development. Some settings may reset after flashing a new version. Back up your data if you don't want to lose anything.
+> **Version 1.0.0 is not released yet.** It builds and passes the tests on a computer, but has not run on a real device yet. There is no download until it has.
 
-Currently implemented (companion):
+## What is different from the original
 
-- Cap LoRa-1262 initialization (+ port extender)
-- BLE connection
-- Wi-Fi companion connection (TCP)
-- GPS support
-- GPS power management with CAS commands (Cap LoRa-1262 does not have a GPS switch pin)
-- Store data to SD card
-  * All default MeshCore settings (data is not grouped into single directory because the default paths are hardcoded)
-  * Custom settings, chat history (`meshcore_custom` directory)
-- Basic speaker support (keyboard/message beeps)
-- Keyboard support
-- Settings menu (press `OPT` at main screen)
-- Tools menu (press `T` at main screen)
-   * Advert (flood / zero hop)
-   * Discover repeaters (testing)
-- Power optimizations
-   - Light sleep
-      * Power consumption drops to ~22mA after display off
-      * Can be enabled in settings menu
-      * Bluetooth connection is not preserved
-   - Audio codec power control
-- Battery ADC correction
-- Channels list
-   * Press `Enter` on channel to start conversation
-- Contacts list
-   * Press `Enter` on repeater/room to ping
-   * Press `Enter` on contact to start conversation
-   * Press `Ctrl+R` to reset path
-- Compose and send messages
-   * After sending group message, "Heard repeats" appears (if any)
-   * After sending direct message, "Message delivered" appears (if ACK received)
-   * Retry direct message sending if ACK is not received
-   * Press `Ctrl+Up` to insert last sent message into the text field
-   * Press `Ctrl+T` to break resending
+| | Original | Plus |
+|---|---|---|
+| Sent message | "Delivered" for a moment | The state stays with the message: try 2 of 6, delivered in how many seconds, who relayed it |
+| Received message | Text | Also signal, number of hops and the stations it came through |
+| While sending | Keyboard blocked | Write on, up to 4 messages wait their turn |
+| Late confirmation | Ignored, message sent again | Accepted |
+| Who is there | Contacts and recent adverts | **Heard**: stations your radio receives directly, with signal, count and whether they hear you. **Live**: every packet as it arrives |
+| Contacts | List with search | Also sorting by distance, filters, stars, routes with names, delete |
+| Channels | List | Also add, join `#topics`, share by QR code, mute, remove |
+| New message | Takes over the screen | A note at the top, you stay where you are |
+| Phone | Bluetooth or Wi-Fi | Also its **own hotspot** and a **web page** |
+| Settings | Several need the phone | All on the device: country, brightness, light colours, volume, screen time |
+| No SD card or cap | Stops until you restart it | Says what to do and goes on when it is there |
 
-- Chat history
-   * Full history stored on SD card
-   * Last 15 messages stored in buffer
-   * When contact/channel is selected, history is loaded from SD card
-   * Press `Up`/`Down` to scroll
-- Unread counter
-   * On main screen
-   * Near contact/channel
-- Basic display unicode support. Font is `DejaVu Sans 12` converted with `Processing 4` to vlw format.
+## Using it
 
-  Included unicode blocks:
-   * Basic Latin (U+0000-U+007F)
-   * Latin-1 Supplement (U+0080-U+00FF)
-   * Latin Extended-A (U+0100-U+017F)
-   * Cyrillic (U+0400-U+04FF)
-   * Currency Symbols (U+20A0-U+20CF)
-   * Arrows (U+2190-U+21FF)
+`Tab` goes through the five screens: **Chats, Nodes, Heard, Live, Status**. `Enter` opens, `Esc` goes back, `Opt` opens the menu for the screen you are on.
 
-- Keyboard layouts
+| Key | What it does |
+|---|---|
+| `Opt` | Menu |
+| `Fn` + arrows | Arrows. In a chat with text already typed, too |
+| `↑` in a chat | Chooses a message, `Enter` shows its details, reply or send again |
+| Letters in Nodes | Search |
+| `Ctrl` + `T` | Stops sending |
+| `Ctrl` + `↑` | Brings the last sent text back |
+| `Alt` + a c e l n o s x z | ą ć ę ł ń ó ś ź ż, with `Shift` the capitals |
+| `Ctrl` + `Space` | Second keyboard layout, if there is one on the card |
 
-   * Enabled if `/meshcore_custom/keyboard_alt.txt` file is present on SD card
-   * Switch with Ctrl+Space
-   * Create own layout with [Layout Editor](https://github.com/MultiMote/cardputer-adv-layout-editor).
-   * Up to 3 byte character replacement (UTF-8)
-   * Ready to use: [keyboard_layouts](keyboard_layouts)
-   * More info: https://github.com/MultiMote/meshcore-cardputer-adv/wiki/Keyboard-layout-format
+Marks next to a sent message: `✓` delivered, `✗` not delivered, `↑3` three stations passed it on.
 
+For other alphabets put a layout file on the card: ready ones are in [keyboard_layouts](keyboard_layouts), and MultiMote has a [layout editor](https://github.com/MultiMote/cardputer-adv-layout-editor).
 
-### Wi-Fi companion connection
+## Web page
 
-The existing `cardputer_adv_companion_radio_ble` build supports both Bluetooth and Wi-Fi.
-Bluetooth remains the default. With the custom UI enabled:
+![The web page with a list of chats and an open channel](images/web.png)
 
-1. Press `OPT` and set **Wi-Fi SSID** and **Wi-Fi password** under DEVICE.
-   SSIDs support up to 32 bytes; passwords support 8-63 bytes, or empty for an open network.
-2. Set **Connection** to **Wi-Fi**. At the restart prompt, press **Y** to restart now,
-   or **N** / **Esc** to restart later using the Tools menu.
-3. The main screen shows the device's IP address and TCP port (default **5000**).
-4. Connect a TCP-capable MeshCore companion client on the same network to that address.
-   A phone hotspot can also provide the network. The Cardputer does not create an access point.
+`Opt` → **Open on a phone or computer**. The Cardputer restarts with its own hotspot, or with your Wi-Fi if you have entered a network in the settings, and shows a QR code to scan. Bluetooth is off in the meantime, because the memory is only enough for one of them.
 
-Connection and credential changes take effect after restarting. To return to Bluetooth,
-select **Bluetooth** under **Connection** and restart. Only the selected transport starts.
-Wi-Fi automatically retries lost connections; light sleep is suspended in Wi-Fi mode
-so companion connections remain available. The display still turns off normally.
+Chats, stations, signals, live packets and all settings are there. The page comes from the device itself and loads nothing from the internet.
 
-Wi-Fi settings use MeshCore 1.18's standard preferences in `/prefs.json` on the SD card,
-so they can also be edited using the companion's `wifi.ssid`, `wifi.pwd` and `wifi.enabled`
-commands. Changes take effect after restarting. Existing power-save and battery-correction
-settings are preserved.
-Passwords are visible while editing,
-masked in the settings list, and stored unencrypted on the card. The TCP connection uses
-upstream MeshCore's transport,
-without BLE pairing or encryption; use a trusted network and do not expose the port publicly.
+![QR code of the hotspot, connection settings and the light colours](images/more.png)
 
-Todo:
+**Who can get in**
 
-- Change display brightness
-- Custom notification sounds (.wav files from SD card)
-- Import contacts from SD card
-- Delete contacts
-- Add hash channels
+- Nothing is reachable until you switch Wi-Fi or the hotspot on.
+- The password is random and made on the first start. You see it next to the QR code and can change it in the settings. After five wrong tries that visitor has to wait half a minute.
+- The page uses plain HTTP, like most devices at home. Somebody who can listen in on your Wi-Fi can read along, so use the hotspot or a network you trust, and never forward the port to the internet.
+- **Apps over Wi-Fi** lets MeshCore apps connect to port 5000. They have no way to send a password, so on your Wi-Fi it is off until you switch it on. On the hotspot it is always on.
+- Wi-Fi passwords, messages and your private key are on the SD card without encryption.
 
-### Thoughts on Cardputer
+## Installing
 
-Due to the high power consumption of this device, I don't think it's a good choice for always-on MeshCore companion.
+You need a Cardputer ADV, the Cap LoRa-1262 **with its antenna attached** and an SD card formatted as FAT32.
 
-It draws about 130-180 mA in idle state.
+1. Copy the SD card to a computer first if you have used MeshCore on this device.
+2. Build and flash, see below.
+3. Choose your country in **Settings → Radio**. The radio settings must match the network around you.
 
-I also don't quite understand the decisions made by M5Stack:
+Coming from the original firmware: identity, contacts, channels, settings and chat history stay on the card and are used as they are. New messages go into the same files, their details in extra lines that the original ignores. So you can go back as well, but keep the copy.
 
-1. GPS is always on in the Cap LoRa-1262 as ON/OFF pin is connected to 3.3v. Cap LoRa-1262 has IO expander IC (PI4IOE) with 7 unused pins. Why not use them?
+One thing changes: if you use a MeshCore app over **your Wi-Fi**, switch on **Settings → Phone and web → Apps over Wi-Fi**. It is off at first, see above. Bluetooth works as before.
 
-   ![gps](images/gps.png)
+## Building
 
-2. To enable radio, you need to set P0 of IO expander IC to high level. Without this, FM8625H remains unpowered.
-   Usually radio might be damaged when antenna is not connected during transmission.
+```bash
+git clone --recurse-submodules https://github.com/p-zmud/meshcore-cardputer-adv.git
+cd meshcore-cardputer-adv
+pio run -e cardputer_adv_companion_radio_ble                  # build
+pio run -e cardputer_adv_companion_radio_ble -t upload        # build and flash
+```
 
-   ![sw1](images/sw1.png)
+The program needs almost 2 MB. With a launcher, give it a partition of at least 2 MB.
 
-   ![sw2](images/sw2.png)
+Tests run on macOS or Linux after one build, with the SDL2 headers installed. They check the logic, press keys in every screen and draw all of them with made-up data:
 
-3. Cardputer has 1750mAh battery, but PROG resistor of TP4057 is 3.3k. Maximum charge current is 303mA.
-   Also Cardputer charges only if power switch is on.
+```bash
+test/host/run.sh out          # tests, then pictures in out/img
+out/web_server 8080           # the web page with made-up data, password k7mw-2xpt
+```
 
-   ![prog](images/prog.png)
+| Where | What |
+|---|---|
+| `variants/cardputer_adv/core` | Messages, history, sending, stations heard. No hardware |
+| `variants/cardputer_adv/ui` | Screens. `Backend.h` is all they know about the device |
+| `variants/cardputer_adv/web` | Web page and its API. Run `tools/make_page.py` after changing `page.html` |
+| `variants/cardputer_adv/companion_radio` | Joins them with MeshCore, Wi-Fi and the server |
+| `variants/cardputer_adv/hw` | Display, keyboard, speaker |
+| `MeshCore` | MeshCore 1.18.0, unchanged |
 
+`tools/usb.py` takes screenshots and presses keys over USB.
+
+## On the card
+
+```
+/prefs.json, /identity, /contacts3 ...    MeshCore's own files
+/meshcore_custom/ui.txt                   brightness, volume, muted channels, page password
+/meshcore_custom/history/                 one text file per chat
+/meshcore_custom/keyboard_alt.txt         second keyboard layout
+```
+
+## Thanks and licences
+
+- [MultiMote](https://github.com/MultiMote) for the original Cardputer ADV port, and everybody who contributed to it
+- [MeshCore](https://github.com/meshcore-dev/MeshCore) and its contributors
+- [LovyanGFX](https://github.com/lovyan03/LovyanGFX) for drawing
+
+The code is under the [MIT licence](LICENSE), like the original. The screen fonts are made from DejaVu Sans, see [its licence](variants/cardputer_adv/ui/LICENSE-DejaVu).

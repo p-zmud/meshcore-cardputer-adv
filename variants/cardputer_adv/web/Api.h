@@ -42,8 +42,9 @@ bool param(const char *form, const char *name, char *dst, size_t size);
 class Guard {
 public:
   void begin(const uint8_t random[16]) { text::hex(token, random, 16); }
-  bool locked(uint32_t now) const { return fails >= 5 && now - failedAt < 30000; }
-  bool login(const char *given, const char *password, uint32_t now);
+  /** who: address of the visitor, so that nobody can lock out others by guessing. */
+  bool locked(uint32_t now, uint32_t who = 0) const { for (auto &t : tries) if (t.fails >= 5 && t.who == who && now - t.at < 30000) return true; return false; }
+  bool login(const char *given, const char *password, uint32_t now, uint32_t who = 0);
   bool knows(const char *cookie) const;
   const char *cookie() const { return token; }
   /** Refuses pages that point their own name at this device. */
@@ -51,8 +52,7 @@ public:
 
 private:
   char token[33] = { 0 };
-  uint8_t fails = 0;
-  uint32_t failedAt = 0;
+  struct Tries { uint32_t who = 0, at = 0; uint8_t fails = 0; } tries[8];
 };
 
 class Api {

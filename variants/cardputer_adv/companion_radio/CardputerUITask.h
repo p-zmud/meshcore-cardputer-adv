@@ -15,11 +15,11 @@ public:
   void begin(Link running, const uint8_t entropy[32]);
   void loop();
   bool screenOff() const { return !display_on; }
-  bool quiet() const { return !display_on && !restartAt && !soundUntilSet(); }
+  bool quiet() const { return !display_on && !restartAt && !playing(); }
   void random(uint8_t *dst, size_t n);
   uint32_t pin = 0;
   volatile uint32_t webStack = 0; // what the web server never used of its stack
-  const char *address = "", *hotspot = ""; // kept up to date by the web part
+  const char *address = "", *hotspot = "", *webKey = ""; // kept up to date by the web part
 
   // MeshEvents
   bool showing(bool channel, const uint8_t *key) override { return display_on && app.showsChat(channel, key); }
@@ -69,7 +69,7 @@ public:
 private:
   bool display_on = true, dimmed = false;
   uint32_t lastTouch = 0, restartAt = 0, batteryAt = 0, refreshAt = 0;
-  uint32_t soundEnds = 0;
+  uint32_t soundAt = 0, soundFor = 0;
   float batteryMv = 0;
   Link link = Link::Bluetooth;
   uint8_t pool[32] = { 0 };
@@ -79,7 +79,7 @@ private:
   uint32_t repeatAt = 0;
   uint16_t repeats = 0;
 
-  bool soundUntilSet() const { return (int32_t)(soundEnds - millis()) > 0; }
+  bool playing() const { return soundFor && millis() - soundAt < soundFor; }
   void wake();
   void keys();
   void press(Keyboard::Event &e);

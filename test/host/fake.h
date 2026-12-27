@@ -50,7 +50,7 @@ struct Fake : Backend {
     for (int i = 0; i < 32; i++) stat.key[i] = i * 37 + 11;
     stat.battery = 82; stat.millivolts = 4006; stat.gpsOn = stat.gpsFix = true; stat.satellites = 9; stat.lat = 48.2082; stat.lon = 16.3738;
     stat.pin = 123456; stat.received = 1284; stat.sent = 37; stat.errors = 21; stat.airtimeTx = 42; stat.uptime = 7500; stat.freeRam = 71000; stat.noise = -112;
-    strcpy(stat.version, "plus 1.0 (1.18.0)"); strcpy(stat.hotspot, "Cardputer-0B30");
+    strcpy(stat.version, "plus 1.0 (1.18.0)"); strcpy(stat.hotspot, "Cardputer-0B30"); strcpy(stat.webKey, "k7mw-2xpt");
   }
   uint32_t ms() override { return t; }
   uint32_t now() override { return T0 + (t - 7500000) / 1000; }
@@ -155,6 +155,10 @@ struct Probe {
   const char *toast() const { return a.toastOn ? a.toastText : ""; }
   const char *question() const { return a.confirmText; }
   const char *qr() const { return a.qrText; }
+  const char *note() const { return a.qrNote; }
+  const uint8_t *chat() const { return a.chatKey; }
+  const uint8_t *node() const { return a.nodeKey; }
+  int rows() const { return a.rowCount; }
   /** Opens the menu and stops at the entry. False when it is not there. */
   bool point(const char *label) {
     h.opt();

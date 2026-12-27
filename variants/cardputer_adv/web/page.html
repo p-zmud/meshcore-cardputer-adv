@@ -172,10 +172,17 @@ function bars(n){return el('span',{class:'bars',style:`--c:var(--${n>2?'good':n>
 
 // ---------------------------------------------------------------- the list on the left
 const TABS={chats:'Chats',nodes:'Nodes',radio:'Radio',settings:'Settings'};
-function tab(t){S.tab=t;S.chat=S.node=null;document.body.classList.toggle('open',t==='radio'||t==='settings');tools();draw();if(t==='nodes')loadContacts();if(t==='radio')loadHeard();if(t==='settings')loadSettings()}
+function keepDraft(){if(S.chat)S.drafts[S.chat]=$('text').value}
+// Draws a list again only when something changed, so that a click or the focus is not lost while reading along.
+function fill(box,kids,key=''){
+  const next=el('div',null,kids),now=key+next.innerHTML;if(box.shown===now&&box.childElementCount)return;
+  const a=document.activeElement,k=box.contains(a)?a.dataset.k:null,top=box.scrollTop;
+  box.replaceChildren(...next.childNodes);box.shown=now;box.scrollTop=top;
+  if(k)box.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({preventScroll:true})}
+function tab(t){keepDraft();S.tab=t;S.chat=S.node=null;document.body.classList.toggle('open',t==='radio'||t==='settings');tools();draw();if(t==='nodes')loadContacts();if(t==='radio')loadHeard();if(t==='settings')loadSettings()}
 function tabs(){const n=(S.state.chats||[]).reduce((a,c)=>a+(c.muted?0:c.unread||0),0);
   document.title=(n?`(${n}) `:'')+S.state.name+' · MeshCore';
-  $('tabs').replaceChildren(...Object.entries(TABS).map(([k,v])=>el('button',{role:'tab','aria-selected':String(S.tab===k),onclick:()=>tab(k)},v,k==='chats'&&n?' '+n:'')))}
+  fill($('tabs'),Object.entries(TABS).map(([k,v])=>el('button',{role:'tab','data-k':k,'aria-selected':String(S.tab===k),onclick:()=>tab(k)},v,k==='chats'&&n?' '+n:'')))}
 function tools(){
   const say=(far)=>act({do:'advert',far},far==='1'?'Announced, repeaters pass it on':'Announced to stations nearby');
   $('tools').replaceChildren(...(S.tab==='chats'?[el('div',{class:'row'},el('button',{onclick:addChannel},'Add channel'),el('button',{onclick:()=>say('1')},'Announce me'))]:
@@ -184,10 +191,10 @@ function tools(){
      el('select',{class:'wide','aria-label':'Sort',onchange:e=>{S.sort=e.target.value;list()}},[['heard','Last heard'],['name','Name'],['far','Distance']].map(([k,v])=>el('option',{value:k,selected:S.sort===k},v))))]:
    S.tab==='radio'?[el('div',{class:'row'},el('button',{onclick:()=>act({do:'discover'},'Asking who is nearby...')},'Find repeaters'),el('button',{onclick:()=>say('0')},'Announce nearby'))]:[]))}
 function list(){
-  const keep=$('list').scrollTop;let rows=[];
+  let rows=[];
   if(S.tab==='chats'){
     const l=[...S.state.chats].sort((a,b)=>(clock(b.time)?b.time:0)-(clock(a.time)?a.time:0)||(b.order||0)-(a.order||0));
-    rows=l.map(c=>el('button',{class:'item'+(S.chat===c.id?' on':''),onclick:()=>openChat(c.id)},
+    rows=l.map(c=>el('button',{'data-k':c.id,class:'item'+(S.chat===c.id?' on':''),onclick:()=>openChat(c.id)},
       el('span',{class:'mark',style:c.ch?'':colour(c.name)},c.ch?'#':[...c.name][0]||'?'),
       el('div',null,el('time',null,when(c.time||0)),el('b',null,c.name.replace(/^#/,c.ch?'':'#')+(c.muted?' (muted)':'')),el('small',null,c.text==null?'No messages yet':(c.out?'You: ':'')+plain(c.text))),
       c.unread?el('span',{class:'badge'+(c.mention?' at':'')},c.unread):null));
@@ -195,12 +202,12 @@ function list(){
     const q=S.find.toLowerCase(),d=c=>km(c)??1e9;
     const l=S.contacts.filter(c=>(!S.type||c.type===S.type)&&(!q||c.name.toLowerCase().includes(q)||c.key.toLowerCase().startsWith(q)));
     l.sort((a,b)=>b.fav-a.fav||(S.sort==='name'?a.name.localeCompare(b.name):S.sort==='far'?d(a)-d(b):b.heard-a.heard));
-    rows=l.map(c=>el('button',{class:'item'+(S.node===c.key?' on':''),onclick:()=>openNode(c.key)},
+    rows=l.map(c=>el('button',{'data-k':c.key,class:'item'+(S.node===c.key?' on':''),onclick:()=>openNode(c.key)},
       el('span',{class:'mark',style:colour(c.name),title:TYPES[c.type]||''},MARK[c.type]||[...c.name][0]||'?'),
       el('div',null,el('time',null,far(c)),el('b',null,(c.fav?'★ ':'')+c.name),el('small',null,`${TYPES[c.type]||'?'}, ${ago(c.heard)}, ${c.route?c.route.length?plural(c.route.length,'hop'):'direct':'no route'}`))));
     if(!rows.length)rows=[el('p',{class:'empty'},S.contacts.length?'Nothing fits.':'No stations yet. They appear when they announce themselves.')];
   }else rows=(S.tab==='radio'?['Overview','Packets per minute','Heard directly','Latest packets','This device']:SET.map(x=>x[0])).map((t,i)=>el('button',{class:'item',onclick:()=>{document.body.classList.add('open');const c=$('body').children[i];if(c)c.scrollIntoView({block:'start'})}},t));
-  $('list').replaceChildren(...rows);$('list').scrollTop=keep}
+  fill($('list'),rows,S.tab)}
 const plain=t=>t.replace(/@\[([^\]]*)\]/g,'@$1');
 
 // ---------------------------------------------------------------- the right side
@@ -210,17 +217,19 @@ function draw(){tabs();list();$('write').hidden=!S.chat;
   else if(S.tab==='radio')radio()}
 function head(title,...acts){$('title').textContent=title;$('acts').replaceChildren(...acts.filter(Boolean))}
 function blank(t){head('');$('body').replaceChildren(el('p',{class:'empty'},t))}
-$('back').onclick=()=>{S.chat=S.node=null;document.body.classList.remove('open');if(S.tab==='radio'||S.tab==='settings')tab('chats');else draw()};
+$('back').onclick=()=>{keepDraft();S.chat=S.node=null;document.body.classList.remove('open');if(S.tab==='radio'||S.tab==='settings')tab('chats');else draw()};
 
 // ---------------------------------------------------------------- a conversation
 async function openChat(id){
-  if(S.chat)S.drafts[S.chat]=$('text').value;
-  S.tab='chats';S.chat=id;S.msgs=[];S.older=0;S.open.clear();$('text').value=S.drafts[id]||'';
-  document.body.classList.add('open');tools();draw();$('body').replaceChildren();await loadChat(true);count();if(innerWidth>760)$('text').focus()}
+  keepDraft();
+  S.tab='chats';S.chat=id;S.msgs=[];S.older=0;S.rev=-1;S.open.clear();$('text').value=S.drafts[id]||'';
+  document.body.classList.add('open');tools();draw();
+  const c=S.state.chats.find(c=>c.id===id)||S.contacts.find(c=>c.key===id);head(c?c.name:''); // no buttons until they belong to this one
+  $('body').replaceChildren();await loadChat(true);if(S.chat!==id)return;count();if(innerWidth>760)$('text').focus()}
 async function loadChat(first,before){
   const id=S.chat;let r;
   try{r=await api('/api/chat?id='+encodeURIComponent(id)+(before?'&before='+before:''))}catch(e){return}
-  if(id!==S.chat)return;
+  if(id!==S.chat||before&&before!==S.older)return; // left, or asked twice
   if(r.gone){S.chat=null;draw();return}
   const box=$('body'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60,high=box.scrollHeight;
   if(before){S.msgs=[...r.list,...S.msgs];S.older=r.older}
@@ -237,11 +246,13 @@ function said(t){ // text with links and names made visible
     out.push(m[1]?el('b',{class:m[1]===S.state.name?'warn':''},'@'+m[1]):el('a',{href:m[0],target:'_blank',rel:'noopener noreferrer',onclick:e=>e.stopPropagation()},m[0]))}
   return[...out,t.slice(at)]}
 function chat(name){
-  const me=S.state.chats.find(c=>c.id===S.chat)||{},channel=S.chat[0]==='c'&&S.chat.includes('-');
-  head(name,channel?el('button',{onclick:()=>act({do:'mute',id:S.chat,on:me.muted?0:1},me.muted?'Sounds are back':'Muted').then(()=>chat(name))},me.muted?'Unmute':'Mute'):el('button',{onclick:()=>openNode(S.chat)},'Details'),
+  const id=S.chat,me=S.state.chats.find(c=>c.id===id)||{},channel=id[0]==='c'&&id.includes('-'),quiet=S.quiet=!!me.muted;
+  const mute=async()=>{if(!await act({do:'mute',id,on:quiet?0:1},quiet?'Sounds are back':'Muted'))return;
+    const c=S.state.chats.find(c=>c.id===id);if(c)c.muted=!quiet;tabs();list();if(S.chat===id)chat(name)};
+  head(name,channel?el('button',{onclick:mute},quiet?'Unmute':'Mute'):el('button',{onclick:()=>openNode(id)},'Details'),
    el('button',{onclick:save},'Save as text'),
-   el('button',{class:'danger',onclick:()=>confirm(`Delete all messages of ${name} from the card?`)&&act({do:'clear',id:S.chat}).then(()=>{S.msgs=[];loadChat(true)})},'Clear'),
-   channel?el('button',{class:'danger',onclick:()=>confirm(`Remove ${name}? You need its key to join again.`)&&act({do:'remove',id:S.chat},'Channel removed').then(ok=>{if(ok){S.chat=null;draw()}})},'Remove'):null);
+   el('button',{class:'danger',onclick:()=>confirm(`Delete all messages of ${name} from the card?`)&&act({do:'clear',id}).then(ok=>{if(ok&&S.chat===id){S.msgs=[];loadChat(true)}})},'Clear'),
+   channel?el('button',{class:'danger',onclick:()=>confirm(`Remove ${name}? You need its key to join again.`)&&act({do:'remove',id},'Channel removed').then(ok=>{if(ok&&S.chat===id){S.chat=null;draw()}})},'Remove'):null);
   let day='';const out=[];
   if(S.older)out.push(el('div',{class:'day'},el('button',{onclick:()=>loadChat(false,S.older)},'Earlier messages')));
   for(const m of S.msgs){
@@ -250,15 +261,15 @@ function chat(name){
     let who='',t=m.text;
     const cut=t.indexOf(': ');if(!m.out&&(channel||me.type===3)&&cut>0&&cut<33){who=t.slice(0,cut);t=t.slice(cut+2)}
     const [state,cls]=m.out?status(m):['',''];
-    const bubble=el('div',{class:'msg'+(m.out?' out':'')+(t.includes(`@[${S.state.name}]`)?' call':''),tabIndex:0,onclick:()=>{if(getSelection().toString())return;S.open.has(m.at)?S.open.delete(m.at):S.open.add(m.at);chat(name)},onkeydown:e=>{if(e.key==='Enter'&&e.target===bubble)bubble.click()}},
+    const bubble=el('div',{class:'msg'+(m.out?' out':'')+(t.includes(`@[${S.state.name}]`)?' call':''),tabIndex:0,'data-k':m.at,onclick:()=>{if(getSelection().toString())return;S.open.has(m.at)?S.open.delete(m.at):S.open.add(m.at);chat(name)},onkeydown:e=>{if(e.key==='Enter'&&e.target===bubble)bubble.click()}},
       who?el('div',{class:'who',style:colour(who)},who):null,el('div',null,said(t)),
       el('div',{class:'meta'},clock(m.time)?new Date(m.time*1e3).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'',state?' · ':'',state?el('span',{class:cls},state):null,!m.out&&m.hops!=null?' · '+(m.hops?plural(m.hops,'hop'):'direct'):''),
       S.open.has(m.at)?el('div',{class:'more'},m.out?m.via&&m.via.length?'Relayed by '+m.via.map(nameOf).join(', '):'No repeater heard passing it on':m.via?(m.hops?'Came through '+route(m.via)+(m.hops>m.via.length?' …':''):'Came directly'):'Route unknown',
         !m.out&&m.rssi?el('div',{class:'dim'},`Signal ${m.rssi} dBm, SNR ${m.snr} dB`):null,
-        el('div',{class:'row',style:'margin-top:6px'},m.out?el('button',{onclick:e=>{e.stopPropagation();send(m.text)}},'Send again'):who?el('button',{onclick:e=>{e.stopPropagation();$('text').value=`@[${who}] `;count();$('text').focus()}},'Reply'):null)):null);
+        el('div',{class:'row',style:'margin-top:6px'},m.out?el('button',{onclick:e=>{e.stopPropagation();send(m.text,id)}},'Send again'):who?el('button',{onclick:e=>{e.stopPropagation();const at=`@[${who}] `,t=$('text').value;if(!t.startsWith(at))$('text').value=at+t;count();$('text').focus()}},'Reply'):null)):null);
     out.push(bubble)}
   if(!S.msgs.length)out.push(el('p',{class:'empty'},'No messages yet.'));
-  const at=$('body').scrollTop;$('body').replaceChildren(...out);$('body').scrollTop=at}
+  fill($('body'),out,id)}
 function status(m){switch(m.state){
   case 1:return[m.of?`sending, try ${m.try} of ${m.of}`:'sending',''];
   case 3:return['✓ delivered'+(m.rtt?` in ${(m.rtt/10).toFixed(1)} s`:''),'good'];
@@ -272,22 +283,25 @@ async function save(){
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast(plural(all.length,'message')+' saved')}
 const bytes=t=>new TextEncoder().encode(t).length;
 function count(){const t=$('text'),n=S.max-bytes(t.value);$('left').textContent=n<60?n:'';$('left').className=n<0?'bad':'';t.style.height='40px';t.style.height=Math.min(120,t.scrollHeight+2)+'px'}
-async function send(t){
+async function send(t,id){
   t=t.replace(/\s+/g,' ').trim();if(!t)return false;
   if(bytes(t)>S.max){toast(`Too long by ${bytes(t)-S.max} bytes`);return false}
-  if(!await act({do:'send',id:S.chat,text:t}))return false;
-  await loadChat(true);return true}
+  if(!await act({do:'send',id,text:t}))return false;
+  if(S.chat===id)await loadChat(true);return true}
 $('text').oninput=count;
 $('text').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('write').requestSubmit()}};
 let sending=false;
-$('write').onsubmit=async e=>{e.preventDefault();if(sending)return;sending=true;const id=S.chat;if(await send($('text').value)&&S.chat===id){$('text').value='';count()}sending=false};
+$('write').onsubmit=async e=>{e.preventDefault();const id=S.chat,t=$('text').value;if(sending||!t.trim())return;
+  sending=true;$('text').value='';count(); // free for the next message at once
+  if(!await send(t,id)){if(S.chat===id){$('text').value=t+$('text').value;count()}else S.drafts[id]=t+(S.drafts[id]||'')} // not sent: give it back
+  sending=false};
 async function addChannel(){
   const name=prompt('#name joins a public topic, any other name is a private channel');if(!name||!name.trim())return;
   let secret='';if(name.trim()[0]!=='#'){secret=prompt('32 hex digits of its key. Leave empty to make a new one');if(secret===null)return}
   act({do:'add',name:name.trim(),secret:secret.trim()},'Channel added')}
 
 // ---------------------------------------------------------------- a station
-function openNode(key){if(S.chat)S.drafts[S.chat]=$('text').value;S.tab='nodes';S.chat=null;S.node=key;document.body.classList.add('open');tools();draw();if(!S.contacts.length)loadContacts()}
+function openNode(key){keepDraft();S.tab='nodes';S.chat=null;S.node=key;document.body.classList.add('open');tools();draw();if(!S.contacts.length)loadContacts()}
 function node(){
   const c=S.contacts.find(c=>c.key===S.node);
   if(!c){blank('This station is not in your contacts.');return}
@@ -303,7 +317,7 @@ function node(){
       el('button',{onclick:()=>after(act({do:'star',id,on:c.fav?0:1}))},c.fav?'Remove star':'Add star'),
       c.type===3?el('button',{onclick:()=>{const p=prompt('Room password, often empty or "hello"','');if(p!==null)act({do:'login',id,password:p},'Asking the room to let you in...')}},'Join the room'):null,
       c.route?el('button',{onclick:()=>after(act({do:'route',id},'Route forgotten'))},'Forget route'):null,
-      el('button',{class:'danger',onclick:()=>confirm(`Delete ${c.name}? It comes back with its next announcement.`)&&after(act({do:'remove',id},'Deleted'),()=>{S.node=null;$('back').click()})},'Delete')))}
+      el('button',{class:'danger',onclick:()=>confirm(`Delete ${c.name}? It comes back with its next announcement.`)&&after(act({do:'remove',id},'Deleted'),()=>{if(S.node===id)$('back').click()})},'Delete')))}
 function pingText(t){
   if(t.state===1)return el('p',{class:'dim'},'Waiting for the answer...');
   if(t.state===3)return el('p',{class:'bad'},'No answer.');
@@ -377,12 +391,13 @@ async function poll(){
     if(!s.clock&&!S.set){S.set=true;api('/api/do',{do:'clock',time:Math.floor(Date.now()/1e3)}).catch(()=>{})}
     tabs();if(S.tab==='chats')list();
     if(S.chat&&S.rev!==s.rev)await loadChat();
+    const c=S.chat&&s.chats.find(c=>c.id===S.chat);if(c&&S.msgs.length&&!!c.muted!==S.quiet)chat($('title').textContent); // muted on the device
     const t=JSON.stringify(s.trace);if(t!==lastTrace){lastTrace=t;if(S.tab==='nodes'&&S.node)node()}
     if(S.tab==='radio')await loadHeard();
     if(++round%24===0)await loadContacts();
   }catch(e){if(e!==0&&++misses>1){$('info').className='bad';$('info').textContent='no connection'}}
   polling=false;if($('login').hidden)timer=setTimeout(poll,document.hidden?15000:2500)}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.state&&$('login').hidden)poll()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.state&&$('login').hidden){S.rev=-1;poll()}});
 async function start(){
   try{S.state=await api('/api/state')}catch(e){if(e!==0){toast('The Cardputer does not answer');setTimeout(start,4000)}return}
   $('login').hidden=true;$('app').hidden=$('head').hidden=false;tools();draw();await loadContacts();polling=false;poll()}

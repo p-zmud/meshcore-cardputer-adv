@@ -73,11 +73,17 @@ static bool same(const char *a, const char *b) { // takes equally long for every
   return !d && n;
 }
 
-bool Guard::login(const char *given, const char *password, uint32_t now) {
-  if (locked(now)) return false;
-  if (same(given, password)) { fails = 0; return true; }
-  if (fails < 5) fails++;
-  failedAt = now;
+bool Guard::login(const char *given, const char *password, uint32_t now, uint32_t who) {
+  if (locked(now, who)) return false;
+  Tries *mine = nullptr, *spare = tries; // an unused place, otherwise the oldest
+  for (auto &t : tries) {
+    if (t.fails && t.who == who) mine = &t;
+    if (spare->fails && (!t.fails || now - t.at > now - spare->at)) spare = &t;
+  }
+  if (same(given, password)) { if (mine) mine->fails = 0; return true; }
+  if (!mine) { mine = spare; mine->who = who; mine->fails = 0; }
+  if (mine->fails < 5) mine->fails++;
+  mine->at = now;
   return false;
 }
 bool Guard::knows(const char *cookie) const { return token[0] && same(cookie, token); }
@@ -228,6 +234,7 @@ void Api::contacts(Json &j) {
 
 void Api::heard(Json &j) {
   uint32_t now = b.ms();
+  auto age = [&](uint32_t t) { return (int32_t)(now - t) < 0 ? 0u : (unsigned)((now - t) / 1000); }; // it may have been heard while sending
   uint8_t idx[radio::HeardTable::MAX];
   b.settings(s);
   b.feed().step(now);
@@ -236,7 +243,7 @@ void Api::heard(Json &j) {
   j.raw("{\"stations\":[");
   for (int i = 0; i < n && j.alive; i++) {
     const radio::Station &x = table.at(idx[i]);
-    j.raw(i ? ",{\"key\":" : "{\"key\":").hex(x.key, x.len).f(",\"relay\":%d,\"rssi\":%d,\"best\":%d,\"snr\":%.2f,\"bars\":%d,\"age\":%u,\"count\":%u", x.relay, x.rssi, x.best, x.snr4 / 4.0, radio::bars(x.snr4 / 4.0f, s.sf), (unsigned)((now - x.last) / 1000), (unsigned)x.count);
+    j.raw(i ? ",{\"key\":" : "{\"key\":").hex(x.key, x.len).f(",\"relay\":%d,\"rssi\":%d,\"best\":%d,\"snr\":%.2f,\"bars\":%d,\"age\":%u,\"count\":%u", x.relay, x.rssi, x.best, x.snr4 / 4.0, radio::bars(x.snr4 / 4.0f, s.sf), age(x.last), (unsigned)x.count);
     if (x.answered) j.f(",\"back\":%.2f", x.back4 / 4.0);
     j.raw(",\"history\":[");
     for (int k = 0; k < x.histCount; k++) j.f("%s%.1f", k ? "," : "", x.hist[k] / 4.0);
@@ -250,7 +257,7 @@ void Api::heard(Json &j) {
     int k = i + (int)(feed.all() - top); // more may have come while sending
     if (k >= feed.count()) break;
     const radio::PacketNote &p = feed.latest(k);
-    j.f("%s{\"n\":%u,\"age\":%u,\"type\":\"%s\",\"hops\":%u,\"len\":%u,\"flood\":%d,\"rssi\":%d,\"snr\":%.2f,\"relay\":%d,\"from\":", i ? "," : "", (unsigned)(top - i), (unsigned)((now - p.ms) / 1000), radio::typeName(p.type), p.hops, p.len, p.flood, p.rssi, p.snr4 / 4.0, p.from.relay).hex(p.from.key, p.from.len).raw("}");
+    j.f("%s{\"n\":%u,\"age\":%u,\"type\":\"%s\",\"hops\":%u,\"len\":%u,\"flood\":%d,\"rssi\":%d,\"snr\":%.2f,\"relay\":%d,\"from\":", i ? "," : "", (unsigned)(top - i), age(p.ms), radio::typeName(p.type), p.hops, p.len, p.flood, p.rssi, p.snr4 / 4.0, p.from.relay).hex(p.from.key, p.from.len).raw("}");
     j.breathe();
   }
   j.raw("],\"minutes\":["); // the current one last
@@ -352,7 +359,7 @@ const char *Api::change(const char *form) {
     else strcpy(dst, v);
   };
   words("name", s.name, sizeof s.name, 1);
-  if (blank(s.name)) bad = "name";
+  if (given("name") && blank(s.name)) bad = "name";
   number("position", 0, 1, s.sharePosition);
   number("tz", -12, 14, s.tz);
   number("freq", 860, 928, s.freq);
@@ -362,6 +369,7 @@ const char *Api::change(const char *form) {
   number("power", -9, 22, s.power);
   number("hash", 1, 3, s.hashSize);
   words("scope", s.scope, sizeof s.scope, 0);
+  if (s.scope[0] == '#') memmove(s.scope, s.scope + 1, strlen(s.scope)); // the sign is added when the key is made
   number("brightness", 1, 10, s.brightness);
   number("off", 0, 3600, s.screenOff);
   number("light", 0, 1, s.light);
@@ -370,13 +378,13 @@ const char *Api::change(const char *form) {
   number("clicks", 0, 1, s.clicks);
   words("ssid", s.ssid, sizeof s.ssid, 0);
   words("password", s.password, sizeof s.password, 0);
-  if (s.password[0] && strlen(s.password) < 8) bad = "password";
+  if (given("password") && s.password[0] && strlen(s.password) < 8) bad = "password";
   words("webkey", s.webKey, sizeof s.webKey, 8);
-  if (strchr(s.webKey, ' ')) bad = "webkey";
+  if (given("webkey")) for (const char *p = s.webKey; *p; p++) if (*p <= 32 || *p > 126) bad = "webkey"; // phones have to accept it for the hotspot
   int link = (int)s.link;
   number("link", 0, 2, link);
   s.link = (Link)link;
-  if (s.link == Link::WiFi && !s.ssid[0]) bad = "ssid";
+  if ((given("link") || given("ssid")) && s.link == Link::WiFi && !s.ssid[0]) bad = "ssid";
   number("apps", 0, 1, s.apps);
   number("gps", 0, 1, s.gps);
   number("sleep", 0, 1, s.sleep);
@@ -384,7 +392,7 @@ const char *Api::change(const char *form) {
   static const float BW[] = { 7.8f, 10.4f, 15.6f, 20.8f, 31.25f, 41.7f, 62.5f, 125, 250, 500 };
   bool known = false;
   for (float x : BW) if (fabsf(x - s.bw) < 0.05f) { s.bw = x; known = true; }
-  if (!known) bad = "bw";
+  if (given("bw") && !known) bad = "bw";
   if (bad) {
     static char t[40];
     snprintf(t, sizeof t, "Please check: %s", bad);

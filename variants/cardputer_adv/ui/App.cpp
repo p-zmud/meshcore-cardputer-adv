@@ -30,7 +30,7 @@ void App::push(Page p) {
 }
 
 void App::pop() {
-  bool ask = page() == Page::Settings && restartNeeded;
+  bool ask = page() == Page::Settings && restartNeeded && !goingHome; // on the way to another page it is asked the next time
   if (page() == Page::Settings) saveSettings();
   if (page() == Page::Chat) b.chats().close();
   if (depth) depth--;
@@ -40,7 +40,9 @@ void App::pop() {
 }
 
 void App::home() {
+  goingHome = true;
   while (depth) pop();
+  goingHome = false;
 }
 
 void App::setTab(int t) {
@@ -100,13 +102,18 @@ bool App::listKey(const KeyInput &k, ListPos &p, int count, int visible) {
   if ((int)k.key == ARROW_UP) moveIn(p, count, visible, k.mod.fn ? -visible : -1);
   else if ((int)k.key == ARROW_DOWN) moveIn(p, count, visible, k.mod.fn ? visible : 1);
   else return false;
+  p.moved = true;
   return true;
 }
 
 void App::buildRows() {
   auto &st = b.chats();
-  if (rowsRev == st.rev() && rowCount) return;
-  rowsRev = st.rev();
+  Channel ch;
+  uint32_t rev = st.rev() * 2654435761u; // of the messages and of the list of channels
+  auto mix = [&](const void *d, size_t n) { while (n--) rev = (rev ^ ((const uint8_t *)d)[n]) * 16777619u; };
+  for (int i = 0; i < b.channelSlots(); i++) if (b.channel(i, ch)) { mix(&i, sizeof i); mix(ch.secret, 16); mix(ch.name, strlen(ch.name)); }
+  if (rowsRev == rev && rowCount) return;
+  rowsRev = rev;
   uint32_t key[MAXROWS], tie[MAXROWS];
   rowCount = 0;
   auto put = [&](int16_t ref, const chat::Chat *c) {
@@ -116,12 +123,23 @@ void App::buildRows() {
     while (j && (t > key[j - 1] || (t == key[j - 1] && o > tie[j - 1]))) { rows[j] = rows[j - 1]; key[j] = key[j - 1]; tie[j] = tie[j - 1]; j--; }
     rows[j] = ref; key[j] = t; tie[j] = o;
   };
-  Channel ch;
   for (int i = 0; i < b.channelSlots(); i++) if (b.channel(i, ch)) put(i, st.find(true, ch.secret));
   for (int i = 0; i < chat::Store::CHATS; i++) {
     chat::Chat *c = st.at(i);
     if (c && !c->channel) put(-1 - i, c);
   }
+}
+
+void App::chatRowKey(int i, uint8_t k[8]) {
+  Channel ch;
+  memset(k, 0xFF, 8);
+  if (rows[i] >= 0) { if (b.channel(rows[i], ch)) memcpy(k, ch.secret, 8); }
+  else if (chat::Chat *c = b.chats().at(-1 - rows[i])) memcpy(k, c->key, 8);
+}
+void App::nodeRowKey(int i, uint8_t k[8]) {
+  static Contact c;
+  memset(k, 0xFF, 8);
+  if (b.contact(order[i], c)) memcpy(k, c.key, 8);
 }
 
 static bool contains(const char *text, const char *part) {
@@ -164,6 +182,13 @@ void App::buildNodes() {
   orderAt = b.ms() | 1;
 }
 
+void App::heardKey(const radio::Station &st, uint8_t k[8]) {
+  memset(k, 0, 8);
+  memcpy(k, st.key, std::min<size_t>(st.len, sizeof st.key));
+  k[6] = st.len;
+  k[7] = st.relay;
+}
+
 // ------------------------------------------------------------------ keys
 void App::key(const KeyInput &k) {
   dirty = true;
@@ -188,7 +213,10 @@ void App::key(const KeyInput &k) {
   switch (page()) {
     case Page::Chats: {
       buildRows();
-      if (listKey(k, chatsPos, rowCount, 4) || !enter || chatsPos.sel >= rowCount) return;
+      auto key = [&](int i, uint8_t *k) { chatRowKey(i, k); };
+      bool there = follow(chatsPos, rowCount, key, true);
+      if (listKey(k, chatsPos, rowCount, 4)) { hold(chatsPos, rowCount, key); return; }
+      if (!enter || !there || chatsPos.sel >= rowCount) return;
       int r = rows[chatsPos.sel];
       Channel ch;
       if (r >= 0) { if (b.channel(r, ch)) openChat(true, ch.secret); }
@@ -196,14 +224,17 @@ void App::key(const KeyInput &k) {
       return;
     }
     case Page::Nodes: {
-      if (listKey(k, nodesPos, orderCount, 7)) return;
+      auto key = [&](int i, uint8_t *k) { nodeRowKey(i, k); };
+      bool there = follow(nodesPos, orderCount, key, true);
+      if (listKey(k, nodesPos, orderCount, 7)) { hold(nodesPos, orderCount, key); return; }
+      if (enter && !there) { orderAt = 0; return; }
       if (enter) {
         static Contact c;
         if (nodesPos.sel < orderCount && b.contact(order[nodesPos.sel], c)) openNode(c.key, 32);
         return;
       }
       if (esc) filter.clear();
-      else if (key == KEY_BACKSPACE) filter.backspace();
+      else if (k.key == KEY_BACKSPACE) filter.backspace();
       else if (!k.text[0] || k.mod.ctrl || !filter.insert(k.text)) return;
       nodesPos = ListPos();
       buildNodes();
@@ -212,7 +243,10 @@ void App::key(const KeyInput &k) {
     case Page::Heard: {
       uint8_t idx[radio::HeardTable::MAX];
       int n = b.heard().sorted(idx);
-      if (listKey(k, heardPos, n, 4)) return;
+      auto key = [&](int i, uint8_t *k) { heardKey(b.heard().at(idx[i]), k); };
+      bool there = follow(heardPos, n, key, true);
+      if (listKey(k, heardPos, n, 4)) { hold(heardPos, n, key); return; }
+      if (enter && !there) return;
       if (enter && n) { const auto &st = b.heard().at(idx[std::min(heardPos.sel, n - 1)]); openNode(st.key, st.len); }
       else if (enter) run(Do::Discover);
       return;
@@ -227,7 +261,7 @@ void App::key(const KeyInput &k) {
     case Page::Chat: {
       auto &st = b.chats();
       keepSelection();
-      const bool nav = box.empty() ? !k.mod.fn : k.mod.fn; // with text typed, arrows need Fn
+      const bool nav = !k.mod.shift && (box.empty() ? !k.mod.fn : k.mod.fn); // with text typed, arrows need Fn; Shift types : ? < >
       if (k.mod.ctrl && key == ARROW_UP) { if (box.empty()) box.set(lastSent); return; }
       if (k.mod.ctrl && key == KEY_T) { run(Do::CancelSending); return; }
       if (nav && key == ARROW_UP) {
@@ -311,6 +345,7 @@ void App::key(const KeyInput &k) {
 
 // ------------------------------------------------------------------ conversation
 bool App::loadChatInfo() {
+  box.limit(isChannel ? 160 - strlen(s.name) - 2 : 160); // our name goes with every channel message
   chatSlot = -1;
   chatType = 0;
   if (isChannel) {
@@ -335,13 +370,11 @@ void App::openChat(bool channel, const uint8_t *k) {
   home();
   memcpy(chatKey, copy, 32);
   isChannel = channel;
+  b.settings(s);
   loadChatInfo();
   if (draftChannel != channel || memcmp(draftKey, chatKey, 32)) box.clear(); // a draft waits for its own conversation
   draftChannel = channel;
   memcpy(draftKey, chatKey, 32);
-  b.settings(s);
-  size_t own = strlen(s.name) + 2;
-  box.limit(channel ? 160 - own : 160);
   sel = -1;
   scroll = 0;
   dropped = b.chats().dropped;
@@ -355,6 +388,8 @@ void App::send() {
   bool blank = true;
   for (const char *p = box.c_str(); *p; p++) blank &= *p == ' ';
   if (blank) { box.clear(); return; }
+  loadChatInfo(); // a phone or the web page may have changed the channels
+  if (box.size() > box.limit()) { char t[48]; snprintf(t, sizeof t, "Too long by %u bytes", (unsigned)(box.size() - box.limit())); toast(t, gfx::WARN); return; }
   if (isChannel ? chatSlot < 0 : chatType != 1 && chatType != 3) { toast(isChannel ? "This channel was removed" : "Not in your contacts", gfx::WARN); return; }
   bool ok = isChannel ? b.sendChannel(chatSlot, box.c_str()) : b.sendDirect(chatKey, box.c_str());
   if (!ok) { toast("Still busy sending, try again in a moment", gfx::WARN); return; }
@@ -525,6 +560,7 @@ void App::run(Do what) {
     case Do::Unmute: b.setMuted(chatKey, false); toast("Sounds and pop-ups are back"); return;
     case Do::RemoveChannel:
       if (!confirmed) { snprintf(t, sizeof t, "Remove %s? You need its key to join again. The history stays on the card.", chatName); confirm(t, what); return; }
+      if (!loadChatInfo()) { home(); toast("It was removed already"); return; }
       if (b.removeChannel(chatSlot)) { home(); rowsRev = 0xFFFFFFFF; rowCount = 0; toast("Channel removed"); }
       return;
     case Do::ClearHistory:
@@ -570,15 +606,15 @@ void App::showWebPage() {
     // the format phones know, special characters are escaped
     size_t o = snprintf(url, sizeof url, "WIFI:T:WPA;S:");
     for (int part = 0; part < 2; part++) {
-      for (const char *p = part ? s.webKey : st.hotspot; *p && o < sizeof url - 12; p++) { if (strchr("\\;,:\"", *p)) url[o++] = '\\'; url[o++] = *p; }
+      for (const char *p = part ? st.webKey : st.hotspot; *p && o < sizeof url - 12; p++) { if (strchr("\\;,:\"", *p)) url[o++] = '\\'; url[o++] = *p; }
       o += snprintf(url + o, sizeof url - o, part ? ";;" : ";P:");
     }
-    snprintf(t, sizeof t, "Join with the password %s and open %s", s.webKey, st.address);
+    snprintf(t, sizeof t, "Join with the password %s and open %s", st.webKey, st.address);
     showQr(st.hotspot, url, t);
   } else if (!st.address[0]) toast("Not connected to Wi-Fi yet", gfx::WARN);
   else {
     snprintf(url, sizeof url, "http://%s/", st.address);
-    snprintf(t, sizeof t, "On the same Wi-Fi. Password: %s", s.webKey);
+    snprintf(t, sizeof t, "On the same Wi-Fi. Password: %s", st.webKey);
     showQr(st.address, url, t);
   }
 }
@@ -783,7 +819,7 @@ void App::settingEnter(Set i) {
   char t[40];
   editing = i;
   switch (i) {
-    case Set::Name: openEdit(Ask::Setting, "Your name on the mesh", "Everybody sees it", s.name, 31); break;
+    case Set::Name: openEdit(Ask::Setting, "Your name", "Everybody on the mesh sees it", s.name, 31); break;
     case Set::Freq: snprintf(t, sizeof t, "%.3f", s.freq); openEdit(Ask::Setting, "Frequency in MHz", "Must be the same as in the network around you", t, 8); break;
     case Set::Scope: openEdit(Ask::Setting, "Region scope", "Only repeaters of this region pass your messages on. Empty: all", s.scope, 30); break;
     case Set::Ssid: openEdit(Ask::Setting, "Wi-Fi network", "Its exact name", s.ssid, 32); break;

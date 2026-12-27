@@ -4,6 +4,7 @@
 
 #include <ESPmDNS.h>
 #include <WiFi.h>
+#include <lwip/sockets.h>
 
 bool WebTask::begin(Link l, const Settings &s, const uint8_t *key, const uint8_t random[16]) {
   link = l;
@@ -79,6 +80,14 @@ struct Chunks : web::Sink {
     return ok;
   }
 };
+/** IPv4 address of the other side. The server listens on IPv6 sockets, which carry it in the last four bytes. */
+uint32_t visitor(httpd_req_t *r) {
+  sockaddr_storage a = {};
+  socklen_t n = sizeof a;
+  if (getpeername(httpd_req_to_sockfd(r), (sockaddr *)&a, &n)) return 0;
+  if (a.ss_family == AF_INET6) { uint32_t v; memcpy(&v, (uint8_t *)&((sockaddr_in6 *)&a)->sin6_addr + 12, 4); return v; }
+  return ((sockaddr_in *)&a)->sin_addr.s_addr;
+}
 } // namespace
 
 esp_err_t WebTask::onRequest(httpd_req_t *r) {
@@ -141,13 +150,13 @@ esp_err_t WebTask::answer(httpd_req_t *r) {
 
   if (post && !strcmp(path, "/api/login")) {
     char given[20];
-    uint32_t t = millis();
-    if (web::param(body, "password", given, sizeof given) && guard.login(given, webKey, t)) {
+    uint32_t t = millis(), who = visitor(r);
+    if (web::param(body, "password", given, sizeof given) && guard.login(given, webKey, t, who)) {
       snprintf(v, sizeof v, "mc=%s; HttpOnly; SameSite=Strict; Path=/", guard.cookie());
       httpd_resp_set_hdr(r, "Set-Cookie", v);
       return httpd_resp_sendstr(r, "ok");
     }
-    return refuse(r, "400 Bad Request", guard.locked(t) ? "Too many tries, wait half a minute" : "Wrong password");
+    return refuse(r, "400 Bad Request", guard.locked(t, who) ? "Too many tries, wait half a minute" : "Wrong password");
   }
   if (!own) { // whoever is on the hotspot has already given the password
     size_t size = sizeof v;

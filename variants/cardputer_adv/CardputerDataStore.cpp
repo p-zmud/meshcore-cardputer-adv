@@ -8,6 +8,17 @@ void CardputerDataStore::begin() {
   _fs->mkdir(HISTORY_DIR_DIRECT);
 }
 
+bool CardputerDataStore::identitySafe() {
+  static const char NAME[] = "/identity/_main.id";
+  if (!_fs->exists(NAME)) return true;
+  uint8_t b[PRV_KEY_SIZE + PUB_KEY_SIZE];
+  File f = _fs->open(NAME, FILE_READ);
+  bool ok = f && f.read(b, sizeof b) == (int)sizeof b;
+  if (f) f.close();
+  memset(b, 0, sizeof b);
+  return ok;
+}
+
 void CardputerDataStore::loadCustomPrefs(CustomNodePrefs &prefs) {
   if (!_fs->exists(CUSTOM_PREFS_FILE)) {
     return;

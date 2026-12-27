@@ -96,10 +96,78 @@ static void testWebPage() {
   auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
   CHECK(p.menu("Open on a phone or computer") && p.page() == Page::Confirm); h.esc(); CHECK(!w->did("restart") && f.set.link == Link::Bluetooth);
   p.menu("Open on a phone or computer"); h.enter(); CHECK(w->did("restart") && f.set.link == Link::Hotspot);
-  f.stat.link = Link::Hotspot; strcpy(f.stat.hotspot, "a;b\"c"); strcpy(f.set.webKey, "x\\y:z,12"); strcpy(f.stat.address, "192.168.4.1");
+  f.stat.link = Link::Hotspot; strcpy(f.stat.hotspot, "a;b\"c"); strcpy(f.stat.webKey, "x\\y:z,12"); strcpy(f.stat.address, "192.168.4.1");
   p.menu("Open on a phone or computer"); SAME(p.qr(), "WIFI:T:WPA;S:a\\;b\\\"c;P:x\\\\y\\:z\\,12;;"); h.esc();
   f.stat.link = Link::WiFi; p.menu("Open on a phone or computer"); SAME(p.qr(), "http://192.168.4.1/"); h.esc();
   f.stat.address[0] = 0; p.menu("Open on a phone or computer"); CHECK(p.page() != Page::Qr);
+  delete w;
+}
+
+/** Lists change their order while somebody chooses from them. */
+static void testMovingLists() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f; auto &app = w->app;
+  const uint8_t *hiking = f.chans[1].secret;
+  int row = 0; // of a chat further down
+  for (; row < p.rows(); row++) { h.enter(); bool it = p.page() == Page::Chat && !memcmp(p.chat(), hiking, 16); h.esc(); if (it) break; h.down(); }
+  CHECK(row > 0 && row < p.rows());
+  f.t += 1000; f.store.add(true, f.chans[2].secret, demo::in(f, "Ola: first now", 0, -90, 20), false); app.changed(); app.tick();
+  f.store.add(false, f.list[2].key, demo::in(f, "me too", 0, -90, 20), false); // and one that is not drawn yet
+  h.enter(); CHECK(p.page() == Page::Chat && !memcmp(p.chat(), hiking, 16)); h.esc();
+
+  h.esc(); f.t += 1000; f.store.add(true, hiking, demo::in(f, "Ola: newest", 0, -90, 20), false); app.changed(); app.tick();
+  h.enter(); CHECK(!memcmp(p.chat(), hiking, 16)); h.esc(); // nobody has chosen: the top stays the top
+
+  // a channel comes and goes on the phone, without a message
+  int before = p.rows(); Channel c{}; strcpy(c.name, "Club"); c.secret[0] = 0x77; f.chans.push_back(c); app.changed(); app.tick(); CHECK(p.rows() == before + 1);
+  f.chans.back().name[0] = 0; app.changed(); app.tick(); CHECK(p.rows() == before);
+
+  h.tab(); h.down(2); h.enter(); uint8_t third[32]; memcpy(third, p.node(), 32); h.esc();
+  f.get(third)->heard = 1; f.t += 6000; app.changed(); app.tick(); h.enter(); CHECK(p.page() == Page::Node && !memcmp(p.node(), third, 32)); h.esc();
+  f.removeContact(third); h.enter(); CHECK(p.page() == Page::Nodes || memcmp(p.node(), third, 32)); // gone: never a stranger in its place
+  delete w;
+}
+
+/** A phone or the web page changes things while a conversation is open. */
+static void testChangedElsewhere() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f; auto &app = w->app;
+  app.openChat(true, f.chans[1].secret); app.tick(); h.type("lost?"); std::string name = f.chans[1].name;
+  Channel other{}; strcpy(other.name, "Stranger"); other.secret[0] = 0x55; f.chans[1] = other; // another one in the same place
+  h.enter(); CHECK(!w->did("channel lost?")); SAME(p.box(), "lost?"); CHECK(p.toast()[0]);
+  CHECK(p.menu("Remove this channel")); h.enter(); CHECK(!w->did("remove channel")); SAME(f.chans[1].name, "Stranger");
+  // a longer name leaves less room, the text waits
+  app.openChat(true, f.chans[0].secret); app.tick(); for (int i = 0; i < 149; i++) h.type("a");
+  strcpy(f.set.name, "A very long name of a station"); app.settingsChanged(); h.enter(); CHECK(strlen(p.box()) == 149 && f.log.back().compare(0, 9, "channel a"));
+  // the QR page shows the password that works now, not the one waiting for the restart
+  f.stat.link = Link::Hotspot; strcpy(f.stat.address, "192.168.4.1"); strcpy(f.set.webKey, "new-password"); h.back(200); h.esc();
+  p.menu("Open on a phone or computer"); CHECK(strstr(p.qr(), "k7mw-2xpt") && strstr(p.note(), "k7mw-2xpt") && !strstr(p.qr(), "new-pass"));
+  delete w;
+}
+
+static void testRead() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f; auto &app = w->app;
+  const uint8_t *marta = f.list[2].key;
+  auto unread = [&] { chat::Store again{ f.files, "/c", "/d" }; again.begin(); auto c = again.find(false, marta); return c ? (int)c->unread : -1; }; // as after a restart
+  app.openChat(false, marta); app.tick(); CHECK(unread() == 0);
+  f.store.add(false, marta, demo::in(f, "seen at once", 0, -90, 20), true); CHECK(unread() == 0);
+  f.store.add(false, marta, demo::in(f, "screen is off", 0, -90, 20), false); CHECK(unread() == 1);
+  app.changed(); app.tick(); CHECK(unread() == 0 && !f.store.find(false, marta)->unread);
+  f.store.add(false, marta, demo::in(f, "under the menu", 0, -90, 20), false); h.opt(); CHECK(unread() == 1); h.esc(); CHECK(p.page() == Page::Chat && unread() == 0);
+  // the longest post in a room comes with its author
+  std::string post = std::string(31, 'N') + ": " + std::string(151, 'x'); f.store.add(false, marta, demo::in(f, post.c_str(), 0, -90, 20), true);
+  app.changed(); app.tick(); SAME(f.store.msg(f.store.count() - 1).text, post);
+  { chat::Store again{ f.files, "/c", "/d" }; again.begin(); again.open(false, marta); SAME(again.msg(again.count() - 1).text, post); }
+  delete w;
+}
+
+static void testKeysWithTwoMeanings() {
+  auto *w = new World; auto &p = w->p; auto &f = w->f;
+  w->app.openChat(false, f.list[2].key);
+  int keys[] = { Keyboard::ARROW_UP, Keyboard::ARROW_RIGHT, Keyboard::ARROW_LEFT, Keyboard::ARROW_DOWN }; const char *signs[] = { ":", "?", "<", ">" };
+  for (int i = 0; i < 4; i++) { w->h.back(9); KeyInput k; k.key = (Keyboard::Key)keys[i]; k.mod.shift = true; k.text = k.plain = signs[i]; w->app.key(k); w->app.tick(); SAME(p.box(), signs[i]); }
+  delete w;
+  // a changed connection is not forgotten when a message leads out of the settings
+  w = new World; auto &q = w->p; q.openSettings(); q.setting(Set::Link); w->h.right(); w->app.openChat(false, w->f.list[2].key); CHECK(q.page() == Page::Chat);
+  w->h.esc(); q.openSettings(); w->h.esc(); CHECK(q.page() == Page::Confirm);
   delete w;
 }
 
@@ -183,16 +251,24 @@ static void testWeb() {
   for (const char *x : { "name=", "name=+", "sf=4", "sf=", "sf=nan", "sf=8x", "freq=433", "bw=77", "password=short", "webkey=short", "webkey=has+a+space", "link=1", "link=7", "name=a&power=30", "tz=99", "name=%C5" }) CHECK(act(std::string("do=settings&") + x) != "");
   SAME(f.set.name, "Roof"); CHECK(f.set.link == Link::Bluetooth);
   SAME(act("do=settings&ssid=Home&password=longenough&link=1"), ""); CHECK(f.set.link == Link::WiFi && get(api, "/api/settings").find("longenough") == std::string::npos);
+  // only what is sent is checked, and a scope may be written with its sign
+  f.set.ssid[0] = 0; SAME(act("do=settings&volume=3"), ""); CHECK(f.set.volume == 3 && act("do=settings&link=1") != "");
+  SAME(act("do=settings&scope=%23alps"), ""); SAME(f.set.scope, "alps"); CHECK(act("do=settings&webkey=za%C5%BC%C3%B3%C5%82%C4%87123") != "");
+  { radio::Origin x{}; x.len = 2; x.key[0] = 0xEE; x.key[1] = 0x01; f.table.note(x, -80, 20, f.t + 40); } // heard while the answer is being sent
+  s = get(api, "/api/heard"); CHECK(s.find("\"age\":4294") == std::string::npos);
   delete w;
 
   web::Guard g; uint8_t r[16] = { 1, 2, 3 }; CHECK(!g.knows("") && !g.knows("x")); g.begin(r);
   CHECK(!g.login("wrong", "right", 0) && !g.login("", "right", 0) && !g.login("rightx", "right", 0) && !g.login("", "", 0) && g.login("right", "right", 0) && g.knows(g.cookie()) && !g.knows("01"));
   for (int i = 0; i < 5; i++) CHECK(!g.login("no", "right", 1000)); CHECK(g.locked(1001) && !g.login("right", "right", 30000) && g.login("right", "right", 31001) && !g.locked(31002));
+  for (int i = 0; i < 9; i++) g.login("no", "right", 50000, 7); // somebody guesses all the time
+  CHECK(g.locked(50001, 7) && !g.locked(50001, 8) && g.login("right", "right", 50001, 8) && g.locked(50002, 7));
+  for (uint32_t who = 100; who < 130; who++) g.login("no", "right", 50003 + who, who); CHECK(g.login("right", "right", 50200, 8));
   CHECK(web::Guard::hostOk("192.168.1.5", "192.168.1.5") && web::Guard::hostOk("192.168.1.5:80", "192.168.1.5") && web::Guard::hostOk("MeshCore.local", "") && !web::Guard::hostOk("evil.example", "192.168.1.5") && !web::Guard::hostOk("", "") && !web::Guard::hostOk("192.168.1.50", "192.168.1.5"));
 }
 
 int main() {
-  testChat(); testArrivals(); testNodes(); testChannels(); testSettings(); testWebPage(); testMonkey(); testWeb();
+  testChat(); testArrivals(); testNodes(); testChannels(); testSettings(); testWebPage(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
   printf("app and web: %d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

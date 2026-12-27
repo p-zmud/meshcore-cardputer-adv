@@ -15,6 +15,7 @@ public:
   void loop();
   const char *address() const { return addr; }
   const char *hotspot() const { return ap; }
+  const char *key() const { return webKey; }
   volatile uint32_t *stackLeft = nullptr; // for the console
 
 private:

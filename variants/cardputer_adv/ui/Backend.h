@@ -67,6 +67,7 @@ struct Status {
   Link link;       // what runs now, a change needs a restart
   char address[24]; // of the web page, empty: no network yet
   char hotspot[33]; // name of its own network
+  char webKey[17];  // the password that works now
   uint32_t pin;
   uint32_t received, sent, errors, airtimeTx, uptime, freeRam; // airtime and uptime in seconds
   int noise;

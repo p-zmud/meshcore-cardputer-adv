@@ -32,6 +32,8 @@ public:
   CardputerDataStore(FILESYSTEM &fs, mesh::RTCClock &clock) : DataStore(fs, clock), _fs(&fs) {}
 
   void begin();
+  /** False if there is an identity on the card that cannot be read. MeshCore would replace it with a new one. */
+  bool identitySafe();
   void loadCustomPrefs(CustomNodePrefs &prefs);
   void saveCustomPrefs(const CustomNodePrefs &prefs);
   bool loadUiPrefs(UiPrefs &u);

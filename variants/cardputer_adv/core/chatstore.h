@@ -90,6 +90,7 @@ public:
     pathOf(path, sizeof path, channel, key);
     int bytes = format(b, sizeof b, m);
     int32_t at = fs.size(path);
+    if (bytes > 0 && !m.out && onScreen) bytes += snprintf(b + bytes, sizeof b - bytes, "=0,S\n"); // read at once
     bool ok = bytes > 0 && fs.append(path, b, bytes);
     Chat *c = touch(channel, key);
     note(*c, m);
