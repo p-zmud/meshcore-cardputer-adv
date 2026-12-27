@@ -17,6 +17,22 @@ static LayoutData default_layout = { .language_code = "en",
                                      .layers_count = 2,
                                      .layers = default_layout_layers };
 
+/** Polish letters on Alt, as on a computer. A layout file with its own Alt layer comes first. */
+static const char *altLetter(uint8_t key, bool shift) {
+  switch (key) {
+    case Keyboard::KEY_A: return shift ? "\u0104" : "\u0105";
+    case Keyboard::KEY_C: return shift ? "\u0106" : "\u0107";
+    case Keyboard::KEY_E: return shift ? "\u0118" : "\u0119";
+    case Keyboard::KEY_L: return shift ? "\u0141" : "\u0142";
+    case Keyboard::KEY_N: return shift ? "\u0143" : "\u0144";
+    case Keyboard::KEY_O: return shift ? "\u00D3" : "\u00F3";
+    case Keyboard::KEY_S: return shift ? "\u015A" : "\u015B";
+    case Keyboard::KEY_X: return shift ? "\u0179" : "\u017A";
+    case Keyboard::KEY_Z: return shift ? "\u017B" : "\u017C";
+    default: return "";
+  }
+}
+
 uint8_t CardputerLayout::getLayerMask(Keyboard::Modifiers modifiers) const {
   return (modifiers.fn ? LAYER_MASK_FN : 0) | (modifiers.ctrl ? LAYER_MASK_CTRL : 0) |
          (modifiers.shift ? LAYER_MASK_SHIFT : 0) | (modifiers.opt ? LAYER_MASK_OPT : 0) |
@@ -44,6 +60,11 @@ const char *CardputerLayout::lookup(Keyboard::Event &event, bool force_default) 
         return data;
       }
     }
+  }
+
+  if (mask == LAYER_MASK_ALT || mask == (LAYER_MASK_ALT | LAYER_MASK_SHIFT)) {
+    const char *letter = altLetter(event.key, event.modifiers.shift);
+    if (letter[0]) return letter;
   }
 
   // If Shift is pressed and nothing was found, try the dedicated SHIFT layer

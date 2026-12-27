@@ -1,273 +1,391 @@
 #include "CardputerMesh.h"
 
-void CardputerMesh::onTraceRecv(mesh::Packet *packet, uint32_t tag, uint32_t auth_code, uint8_t flags,
-                                const uint8_t *path_snrs, const uint8_t *path_hashes, uint8_t path_len) {
-  MyMesh::onTraceRecv(packet, tag, auth_code, flags, path_snrs, path_hashes, path_len);
-
-  if (path_len == getNodePrefs()->path_hash_mode + 1 && tag == last_ping_tag) {
-    int8_t snr_signed = (int8_t)path_snrs[0];
-    _ui->pingRecv(snr_signed / 4.0f, packet->getSNR());
-  }
-}
-
-void CardputerMesh::onControlDataRecv(mesh::Packet *packet) {
-  MyMesh::onControlDataRecv(packet);
-  uint8_t type = packet->payload[0] & 0xF0;
-  uint8_t node_type = packet->payload[0] & 0x0F;
-
-  if (!(type == CTL_TYPE_NODE_DISCOVER_RESP && packet->payload_len >= 6)) {
-    return;
-  }
-
-  if (node_type != ADV_TYPE_REPEATER) {
-    return;
-  }
-
-  if (packet->payload_len < 6 + PUB_KEY_SIZE) {
-    return;
-  }
-
-  uint32_t tag;
-  memcpy(&tag, &packet->payload[2], 4);
-
-  if (tag != last_discover_tag) {
-    return;
-  }
-
-  mesh::Identity id(&packet->payload[6]);
-
-  if (id.matches(self_id)) {
-    return;
-  }
-
-  _ui->discoverRecv(id, packet->getSNR());
-}
-
-mesh::DispatcherAction CardputerMesh::onRecvPacket(mesh::Packet *pkt) {
-  mesh::DispatcherAction action = MyMesh::onRecvPacket(pkt);
-
-  if (pkt->getPayloadType() == PAYLOAD_TYPE_GRP_TXT) {
-    uint8_t hash[MAX_HASH_SIZE];
-    pkt->calculatePacketHash(hash);
-
-    if (memcmp(hash, last_message_hash, MAX_HASH_SIZE) == 0) {
-      last_message_heard_repeats++;
-      _ui->messageRepeatsRecv(last_message_heard_repeats);
-    }
-  }
-
-  return action;
-}
-
-void CardputerMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packet *pkt,
-                                         uint32_t timestamp, const char *text) {
-  MyMesh::onChannelMessageRecv(channel, pkt, timestamp, text);
-  _store->storeMessage(channel.secret, text, false, true);
-  _ui->onChannelMessageRecv(channel, text);
-}
-
-void CardputerMesh::onMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sender_timestamp,
-                                  const char *text) {
-  MyMesh::onMessageRecv(from, pkt, sender_timestamp, text);
-
-  _store->storeMessage(from.id.pub_key, text, false, false);
-  _ui->onContactMessageRecv(from, text);
-}
-
-void CardputerMesh::sendFloodScoped(const mesh::GroupChannel &channel, mesh::Packet *pkt,
-                                    uint32_t delay_millis) {
-  MyMesh::sendFloodScoped(channel, pkt, delay_millis);
-
-  if (pkt->getPayloadType() == PAYLOAD_TYPE_GRP_TXT) {
-    pkt->calculatePacketHash(last_message_hash);
-    last_message_heard_repeats = 0;
-  }
-}
-
-bool CardputerMesh::sendGroupMessage(uint32_t timestamp, mesh::GroupChannel &channel, const char *sender_name,
-                                     const char *text, int text_len) {
-  bool ok = MyMesh::sendGroupMessage(timestamp, channel, sender_name, text, text_len);
-  _store->storeMessage(channel.secret, text, true, true);
-  return ok;
-}
-
-int CardputerMesh::sendDirectMessage(const ContactInfo &recipient, uint32_t timestamp, const char *text) {
-  uint32_t est_timeout;
-  bool flood = (recipient.out_path_len == OUT_PATH_UNKNOWN);
-  last_msg.timestamp = timestamp;
-  last_msg.recipient = recipient;
-  strncpy(last_msg.text, text, sizeof(last_msg.text));
-  last_msg.text[sizeof(last_msg.text) - 1] = 0;
-  last_msg.state = MESSAGE_SENDING;
-  last_msg.need_direct = !flood;
-  last_msg.attempt = 1;
-  last_msg.total_attempts = DIRECT_SEND_FLOOD_ATTEMPTS + (!flood ? DIRECT_SEND_ROUTE_ATTEMPTS : 0);
-
-  _ui->onMessageSendAttempt(last_msg.attempt, last_msg.total_attempts, last_msg.state);
-
-  if (recipient.out_path_len == OUT_PATH_UNKNOWN) {
-    resend_timeout = futureMillis(DIRECT_SEND_FLOOD_RESEND_RELAY);
-  } else {
-    resend_timeout = futureMillis(DIRECT_SEND_ROUTE_RESEND_RELAY);
-  }
-
-  int rc = MyMesh::sendMessage(recipient, timestamp, 0, text, last_msg.expected_ack, est_timeout);
-  _store->storeMessage(recipient.id.pub_key, text, true, false);
-  return rc;
-}
-
-void CardputerMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
-  MyMesh::logRxRaw(snr, rssi, raw, len);
-  rx_packet_count++;
-}
-
-ContactInfo *CardputerMesh::processAck(const uint8_t *data) {
-  uint32_t hash;
-  memcpy(&hash, data, 4);
-  // _ui->onAckRecv(hash);
-
-  if (last_msg.state == MESSAGE_SENDING && last_msg.expected_ack == hash) {
-    last_msg.state = MESSAGE_DELIVERED;
-    last_msg.expected_ack = 0; // ignore duplicate ACKs
-    _ui->onMessageSendAttempt(last_msg.attempt + 1, last_msg.total_attempts, last_msg.state);
-  }
-
-  return MyMesh::processAck(data);
-}
-
 void CardputerMesh::begin() {
   MyMesh::begin();
-  _store->loadCustomPrefs(_custom_prefs);
+  _store.loadCustomPrefs(custom);
+  if (!_store.loadUiPrefs(ui) && getNodePrefs()->buzzer_quiet) ui.volume = 0; // first start after the original firmware
+  memset(_raw, 0, sizeof _raw);
+  memset(_seen, 0, sizeof _seen);
+  memset(_adverts, 0, sizeof _adverts);
+  chats.begin();
 }
 
 void CardputerMesh::savePrefs() {
   MyMesh::savePrefs();
-  _store->saveCustomPrefs(_custom_prefs);
+  _store.saveCustomPrefs(custom);
+  _store.saveUiPrefs(ui);
 }
 
-bool CardputerMesh::sendPing(ContactInfo &contact) {
-  NodePrefs *prefs = getNodePrefs();
-  uint8_t flags = prefs->path_hash_mode & 0x03;
-
-  getRNG()->random((uint8_t *)&last_ping_tag, sizeof(last_ping_tag));
-
-  mesh::Packet *pkt = the_mesh_cp.createTrace(last_ping_tag, 0, flags);
-
-  if (!pkt) {
-    return false;
-  }
-
-  sendDirect(pkt, contact.id.pub_key, prefs->path_hash_mode + 1);
-  return true;
-}
-
-bool CardputerMesh::sendAdvert(bool flood) {
-  mesh::Packet *pkt;
-  NodePrefs *prefs = getNodePrefs();
-
-  if (prefs->advert_loc_policy == ADVERT_LOC_NONE) {
-    pkt = createSelfAdvert(prefs->node_name);
-  } else {
-    pkt = createSelfAdvert(prefs->node_name, sensors.node_lat, sensors.node_lon);
-  }
-
-  if (!pkt) {
-    return false;
-  }
-
-  if (flood) {
-    TransportKey default_scope;
-    memcpy(&default_scope.key, prefs->default_scope_key, sizeof(default_scope.key));
-    MyMesh::sendFloodScoped(default_scope, pkt, 0);
-  } else {
-    sendZeroHop(pkt);
-  }
-
-  return true;
-}
-
-struct __attribute__((packed)) discover_data_t {
-  uint8_t ctl_type;
-  uint8_t discover_type;
-  uint32_t tag;
-  uint32_t since;
-};
-
-bool CardputerMesh::sendRepeatersDiscover() {
-  discover_data_t data;
-  data.ctl_type = CTL_TYPE_NODE_DISCOVER_REQ;
-  data.discover_type = (1 << ADV_TYPE_REPEATER);
-  data.since = 0;
-  getRNG()->random((uint8_t *)&data.tag, sizeof(data.tag));
-
-  auto pkt = createControlData((uint8_t *)&data, sizeof(data));
-  if (!pkt) {
-    return false;
-  }
-
-  last_discover_tag = data.tag;
-  sendZeroHop(pkt);
-
-  return true;
-}
-
-void CardputerMesh::loadMessageHistory(const uint8_t pkey[PUB_KEY_SIZE], bool is_channel,
-                                       ChatHistory &history) {
-  _store->loadMessages(pkey, is_channel, history);
-}
-
-void CardputerMesh::checkResend() {
-  if (last_msg.state != MESSAGE_SENDING) {
-    return;
-  }
-
-  if (last_msg.need_direct && last_msg.attempt >= DIRECT_SEND_ROUTE_ATTEMPTS) {
-    last_msg.need_direct = false;
-
-    MESH_DEBUG_PRINTLN("Resetting path");
-    ContactInfo *ref = the_mesh_cp.lookupContactByPubKey(last_msg.recipient.id.pub_key, CONTACT_LOOKUP_BYTES);
-    if (ref) {
-      ref->out_path_len = OUT_PATH_UNKNOWN;
-    }
-    last_msg.recipient.out_path_len = OUT_PATH_UNKNOWN;
-  }
-
-  if (last_msg.attempt < last_msg.total_attempts) {
-    uint32_t est_timeout;
-
-    _ui->onMessageSendAttempt(last_msg.attempt + 1, last_msg.total_attempts, last_msg.state);
-
-    if (last_msg.recipient.out_path_len == OUT_PATH_UNKNOWN) {
-      resend_timeout = futureMillis(DIRECT_SEND_FLOOD_RESEND_RELAY);
-    } else {
-      resend_timeout = futureMillis(DIRECT_SEND_ROUTE_RESEND_RELAY);
-    }
-
-    // expected_ack is derived from the attempt number, so it must be refreshed on every resend
-    MyMesh::sendMessage(last_msg.recipient, last_msg.timestamp, last_msg.attempt, last_msg.text,
-                        last_msg.expected_ack, est_timeout);
-
-    last_msg.attempt++;
-  } else {
-    last_msg.state = MESSAGE_FAILED;
-    _ui->onMessageSendAttempt(last_msg.attempt + 1, last_msg.total_attempts, last_msg.state);
-    MESH_DEBUG_PRINTLN("Message sending failed");
-  }
+void CardputerMesh::flush() {
+  if (hasPendingWork()) _store.saveContacts(this, [](const ContactInfo &c) { return c.type != ADV_TYPE_NONE; });
 }
 
 void CardputerMesh::loop() {
   MyMesh::loop();
-
-  if (resend_timeout && millisHasNowPassed(resend_timeout)) {
-    resend_timeout = 0;
-    checkResend();
-  }
+  uint32_t now = millis();
+  _outbox.loop(now);
+  if (trace.state == 1 && now - _traceAt > 15000) { trace.state = 3; _ui.changed(); }
+  if (_loginUntil && (int32_t)(now - _loginUntil) >= 0) { _loginUntil = 0; _ui.loginResult(false, false); }
 }
 
-void CardputerMesh::cancelResending() {
-  resend_timeout = 0;
-  if (last_msg.state == MESSAGE_SENDING) {
-    last_msg.state = MESSAGE_FAILED;
-    _ui->onMessageSendAttempt(last_msg.total_attempts, last_msg.total_attempts, last_msg.state);
+bool CardputerMesh::idle() const {
+  return !_outbox.busy() && !hasPendingWork() && trace.state != 1 && !_loginUntil && millis() - _lastRx > 3000 && _radio->isInRecvMode();
+}
+
+// ------------------------------------------------------------------ receiving
+void CardputerMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
+  MyMesh::logRxRaw(snr, rssi, raw, len);
+  uint32_t now = _lastRx = millis();
+  static mesh::Packet p;
+  if (len < 3 || !p.readFrom(raw, len)) return;
+
+  radio::PacketNote n;
+  n.ms = now;
+  n.rssi = rssi;
+  n.snr4 = snr * 4;
+  n.type = p.getPayloadType();
+  n.hops = p.getPathHashCount();
+  n.len = len;
+  n.flood = p.isRouteFlood();
+  n.from = radio::originOf(n.flood, n.type, p.path_len, p.path, p.payload, p.payload_len);
+  feed.add(n);
+  heard.note(n.from, n.rssi, n.snr4, now);
+
+  Heard &h = _raw[_nextRaw++ % 8];
+  memcpy(h.head, p.payload, sizeof h.head);
+  h.len = p.payload_len;
+  h.path = p.path_len;
+  h.rssi = rssi;
+  _ui.changed();
+}
+
+mesh::DispatcherAction CardputerMesh::onRecvPacket(mesh::Packet *pkt) {
+  uint8_t type = pkt->getPayloadType(), hops = pkt->getPathHashCount(), size = pkt->getPathHashSize();
+  if (pkt->isRouteFlood() && hops && (type == PAYLOAD_TYPE_GRP_TXT || type == PAYLOAD_TYPE_TXT_MSG)) {
+    uint8_t hash[MAX_HASH_SIZE], by[3] = { 0 };
+    pkt->calculatePacketHash(hash);
+    for (auto &s : _sent) {
+      if (!s.id || memcmp(s.hash, hash, sizeof hash)) continue;
+      memcpy(by, pkt->path + (hops - 1) * size, size > 3 ? 3 : size); // the last station on the path is the one we hear
+      bool known = s.count == 8;
+      for (int i = 0; i < s.count; i++) known |= !memcmp(s.by[i], by, 3);
+      if (known) break;
+      memcpy(s.by[s.count++], by, 3);
+      chats.repeated(s.channel, s.key, s.id, by, size);
+      _ui.changed();
+      break;
+    }
   }
+  return MyMesh::onRecvPacket(pkt);
+}
+
+bool CardputerMesh::isRepeat(const uint8_t *key, uint32_t sent, const char *text) {
+  uint32_t h = 2166136261u;
+  for (const char *p = text; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+  for (auto &s : _seen) if (s.sent == sent && s.text == h && !memcmp(s.key, key, 4)) return true;
+  Seen &s = _seen[_nextSeen++ % 10];
+  memcpy(s.key, key, 4);
+  s.sent = sent;
+  s.text = h;
+  return false;
+}
+
+void CardputerMesh::receive(bool channel, const uint8_t *key, const char *title, const mesh::Packet *pkt, const char *msg) {
+  chat::Message m;
+  m.clear();
+  text::copy(m.text, sizeof m.text, msg);
+  m.id = 1;
+  m.time = getRTCClock()->getCurrentTime();
+  m.snr4 = pkt->_snr;
+  for (int i = 1; i <= 8; i++) {
+    const Heard &h = _raw[(_nextRaw + 8 - i) % 8];
+    if (h.len == pkt->payload_len && h.path == pkt->path_len && !memcmp(h.head, pkt->payload, sizeof h.head)) { m.rssi = h.rssi; break; }
+  }
+  if (pkt->isRouteFlood()) {
+    m.hashSize = pkt->getPathHashSize();
+    m.hops = pkt->getPathHashCount();
+    memcpy(m.via, pkt->path, std::min<size_t>(sizeof m.via, m.hashSize * m.hops));
+  }
+  bool mention = text::mentions(m.text, getNodePrefs()->node_name);
+  chats.add(channel, key, m, _ui.showing(channel, key), mention);
+  _ui.arrived(channel, key, title, m.text, mention);
+}
+
+void CardputerMesh::onMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sent, const char *msg) {
+  MyMesh::onMessageRecv(from, pkt, sent, msg);
+  if (!isRepeat(from.id.pub_key, sent, msg)) receive(false, from.id.pub_key, from.name, pkt, msg);
+}
+
+void CardputerMesh::onSignedMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sent, const uint8_t *author, const char *msg) {
+  MyMesh::onSignedMessageRecv(from, pkt, sent, author, msg);
+  if (isRepeat(from.id.pub_key, sent, msg)) return;
+  // a post in a room: shown with its author, like on a channel
+  char name[33], line[chat::TEXT_MAX + 36];
+  ContactInfo *c = lookupContactByPubKey(author, 4);
+  if (!memcmp(author, self_id.pub_key, 4)) text::copy(name, sizeof name, getNodePrefs()->node_name);
+  else if (c && c->type != ADV_TYPE_NONE) text::copy(name, sizeof name, c->name);
+  else text::hex(name, author, 4);
+  snprintf(line, sizeof line, "%s: %s", name, msg);
+  receive(false, from.id.pub_key, from.name, pkt, line);
+}
+
+void CardputerMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packet *pkt, uint32_t sent, const char *msg) {
+  MyMesh::onChannelMessageRecv(channel, pkt, sent, msg);
+  ChannelDetails d;
+  int idx = findChannelIdx(channel);
+  if (idx < 0 || !getChannel(idx, d)) strcpy(d.name, "Channel");
+  receive(true, channel.secret, d.name, pkt, msg);
+}
+
+void CardputerMesh::onDiscoveredContact(ContactInfo &contact, bool is_new, uint8_t path_len, const uint8_t *path) {
+  MyMesh::onDiscoveredContact(contact, is_new, path_len, path);
+  if (path && mesh::Packet::isValidPathLen(path_len)) {
+    Advert *a = &_adverts[0];
+    for (auto &x : _adverts) {
+      if (x.ms && !memcmp(x.key, contact.id.pub_key, sizeof x.key)) { a = &x; break; }
+      if (a->ms && (!x.ms || (int32_t)(x.ms - a->ms) < 0)) a = &x;
+    }
+    memcpy(a->key, contact.id.pub_key, sizeof a->key);
+    a->pathLen = path_len;
+    memcpy(a->path, path, std::min<size_t>(sizeof a->path, (path_len & 63) * ((path_len >> 6) + 1)));
+    a->ms = millis() | 1;
+  }
+  _ui.changed();
+}
+
+bool CardputerMesh::advertOf(const uint8_t *key, Advert &a) const {
+  for (auto &x : _adverts) if (x.ms && !memcmp(x.key, key, sizeof x.key)) { a = x; return true; }
+  return false;
+}
+
+// ------------------------------------------------------------------ sending
+uint16_t CardputerMesh::newId() {
+  uint16_t id = getRTCClock()->getCurrentTimeUnique(); // 0 and 1 mean something else in the history
+  return id > 1 ? id : id + 2;
+}
+
+bool CardputerMesh::sendDirect(const uint8_t key[32], const char *msg) {
+  if (!contactBy(key) || !_outbox.room()) return false;
+  uint32_t t = getRTCClock()->getCurrentTimeUnique();
+  chat::Message m;
+  m.clear();
+  text::copy(m.text, sizeof m.text, msg);
+  m.id = newId();
+  m.out = true;
+  m.time = getRTCClock()->getCurrentTime();
+  m.state = chat::State::Sent;
+  chats.add(false, key, m, true);
+  if (!_outbox.send(key, m.id, t, msg, millis())) chats.failed(key, m.id);
+  _ui.changed();
+  return true;
+}
+
+bool CardputerMesh::transmit(const Outgoing &m, uint32_t &ack, uint32_t &wait) {
+  ContactInfo *c = contactBy(m.key);
+  if (!c) return false;
+  _sendingId = m.id;
+  _sendingKey = m.key;
+  int rc = sendMessage(*c, m.timestamp, m.attempt, m.text, ack, wait);
+  _sendingId = 0;
+  return rc != MSG_SEND_FAILED;
+}
+
+void CardputerMesh::outboxChanged(const Outgoing &m, chat::State state, uint32_t rtt) {
+  if (state == chat::State::Sending) chats.sending(m.key, m.id, m.attempt);
+  else if (state == chat::State::Failed) chats.failed(m.key, m.id);
+  else {
+    _acked = contactBy(m.key);
+    chats.delivered(m.key, m.id, rtt);
+    _ui.delivered();
+  }
+  _ui.changed();
+}
+
+ContactInfo *CardputerMesh::processAck(const uint8_t *data) {
+  uint32_t code;
+  memcpy(&code, data, 4);
+  ContactInfo *other = MyMesh::processAck(data);
+  _acked = nullptr;
+  return _outbox.ack(code, millis()) ? _acked : other;
+}
+
+bool CardputerMesh::sending(uint16_t id, uint8_t &attempt, uint8_t &total) const {
+  const Outgoing *m = _outbox.find(id);
+  if (!m) return false;
+  attempt = m->attempt;
+  total = m->total;
+  return true;
+}
+
+bool CardputerMesh::sendChannel(int slot, const char *msg) {
+  ChannelDetails d;
+  if (!getChannel(slot, d)) return false;
+  chat::Message m;
+  m.clear();
+  text::copy(m.text, sizeof m.text, msg);
+  m.id = newId();
+  m.out = true;
+  m.time = getRTCClock()->getCurrentTime();
+  m.state = chat::State::Sent;
+  _sendingId = m.id;
+  _sendingKey = d.channel.secret;
+  bool ok = sendGroupMessage(getRTCClock()->getCurrentTimeUnique(), d.channel, getNodePrefs()->node_name, msg, strlen(msg));
+  _sendingId = 0;
+  if (!ok) return false;
+  chats.add(true, d.channel.secret, m, true);
+  _ui.changed();
+  return true;
+}
+
+void CardputerMesh::remember(const mesh::Packet *pkt, bool channel) {
+  if (!_sendingId) return; // sent by the phone
+  Sent &s = _sent[_nextSent++ % 6];
+  pkt->calculatePacketHash(s.hash);
+  memset(s.key, 0, sizeof s.key);
+  memcpy(s.key, _sendingKey, channel ? 16 : 32);
+  s.id = _sendingId;
+  s.channel = channel;
+  s.count = 0;
+}
+void CardputerMesh::sendFloodScoped(const ContactInfo &recipient, mesh::Packet *pkt, uint32_t delay_millis) {
+  if (pkt->getPayloadType() == PAYLOAD_TYPE_TXT_MSG) remember(pkt, false);
+  MyMesh::sendFloodScoped(recipient, pkt, delay_millis);
+}
+void CardputerMesh::sendFloodScoped(const mesh::GroupChannel &channel, mesh::Packet *pkt, uint32_t delay_millis) {
+  if (pkt->getPayloadType() == PAYLOAD_TYPE_GRP_TXT) remember(pkt, true);
+  MyMesh::sendFloodScoped(channel, pkt, delay_millis);
+}
+
+bool CardputerMesh::sendAdvert(bool flood) {
+  NodePrefs *p = getNodePrefs();
+  mesh::Packet *pkt = p->advert_loc_policy == ADVERT_LOC_NONE ? createSelfAdvert(p->node_name) : createSelfAdvert(p->node_name, sensors.node_lat, sensors.node_lon);
+  if (!pkt) return false;
+  if (flood) {
+    TransportKey scope;
+    memcpy(&scope.key, p->default_scope_key, sizeof scope.key);
+    MyMesh::sendFloodScoped(scope, pkt, 0);
+  } else sendZeroHop(pkt);
+  return true;
+}
+
+// ------------------------------------------------------------------ who is around
+bool CardputerMesh::discover() {
+  uint8_t d[10] = { CTL_TYPE_NODE_DISCOVER_REQ, 1 << ADV_TYPE_REPEATER }; // then: tag, since (0: any time)
+  getRNG()->random((uint8_t *)&_discoverTag, 4);
+  memcpy(d + 2, &_discoverTag, 4);
+  mesh::Packet *pkt = createControlData(d, sizeof d);
+  if (!pkt) return false;
+  sendZeroHop(pkt);
+  return true;
+}
+
+void CardputerMesh::onControlDataRecv(mesh::Packet *packet) {
+  MyMesh::onControlDataRecv(packet);
+  const uint8_t *p = packet->payload;
+  // reply: type, SNR at which they heard us, our tag, their key
+  if (packet->payload_len < 14 || (p[0] & 0xF0) != CTL_TYPE_NODE_DISCOVER_RESP || !_discoverTag || memcmp(p + 2, &_discoverTag, 4)) return;
+  if (radio::Station *s = heard.find(p + 6, 6)) { s->answered = true; s->back4 = (int8_t)p[1]; }
+  _ui.changed();
+}
+
+bool CardputerMesh::startTrace(const uint8_t key[32]) {
+  ContactInfo *c = contactBy(key);
+  if (!c) return false;
+  uint8_t path[64], len = c->out_path_len;
+  Advert a;
+  bool back = false;
+  if (len != OUT_PATH_UNKNOWN) memcpy(path, c->out_path, sizeof path);
+  else if (advertOf(key, a) && (a.pathLen & 63) * ((a.pathLen >> 6) + 1) <= (int)sizeof a.path) { // the way its announcement came, backwards
+    len = a.pathLen;
+    memcpy(path, a.path, sizeof a.path);
+    back = true;
+  } else len = getNodePrefs()->path_hash_mode << 6; // try it directly
+
+  int hops = len & 63, from = (len >> 6) + 1, size = from > 1 ? 2 : 1; // a trace knows 1 and 2 bytes, not 3
+  if (2 * hops + 1 > 16) return false;
+  uint8_t out[32];
+  int n = 0;
+  auto put = [&](const uint8_t *h) { memcpy(out + size * n++, h, size); };
+  for (int i = 0; i < hops; i++) put(path + from * (back ? hops - 1 - i : i));
+  put(c->id.pub_key);
+  for (int i = hops - 1; i >= 0; i--) put(path + from * (back ? hops - 1 - i : i));
+
+  getRNG()->random((uint8_t *)&_traceTag, 4);
+  mesh::Packet *pkt = createTrace(_traceTag, 0, size - 1);
+  if (!pkt) return false;
+  mesh::Mesh::sendDirect(pkt, out, size * n);
+  trace = Trace();
+  trace.state = 1;
+  memcpy(trace.key, key, 32);
+  trace.hops = n;
+  trace.hashSize = size;
+  memcpy(trace.hash, out, size * n);
+  _traceAt = millis();
+  _ui.changed();
+  return true;
+}
+
+void CardputerMesh::onTraceRecv(mesh::Packet *packet, uint32_t tag, uint32_t auth, uint8_t flags, const uint8_t *snrs, const uint8_t *hashes, uint8_t len) {
+  MyMesh::onTraceRecv(packet, tag, auth, flags, snrs, hashes, len);
+  if (trace.state != 1 || tag != _traceTag || len >> (flags & 3) != trace.hops) return;
+  memcpy(trace.snr4, snrs, trace.hops);
+  trace.snr4[trace.hops] = packet->_snr;
+  trace.ms = millis() - _traceAt;
+  trace.state = 2;
+  _ui.changed();
+}
+
+// ------------------------------------------------------------------ rooms
+bool CardputerMesh::login(const uint8_t key[32], const char *password) {
+  ContactInfo *c = contactBy(key);
+  uint32_t wait;
+  if (!c || sendLogin(*c, password, wait) == MSG_SEND_FAILED) return false;
+  memcpy(_loginKey, key, 32);
+  _loginUntil = (millis() + wait + 5000) | 1;
+  return true;
+}
+
+void CardputerMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, uint8_t len) {
+  if (!_loginUntil || len < 6 || memcmp(_loginKey, contact.id.pub_key, 32)) { MyMesh::onContactResponse(contact, data, len); return; }
+  _loginUntil = 0;
+  bool old = !memcmp(data + 4, "OK", 2), ok = old || data[4] == RESP_SERVER_LOGIN_OK;
+  if (ok && !old && data[5]) startConnection(contact, data[5] * 16);
+  _ui.loginResult(ok, true);
+}
+
+// ------------------------------------------------------------------ contacts and channels
+int CardputerMesh::matchContacts(const uint8_t *key, uint8_t len, bool relay, ContactInfo *&first) {
+  int hits = 0, n = getNumContacts();
+  ContactInfo *c = slots() + MAX_ANON_CONTACTS;
+  for (int i = 0; i < n; i++, c++) {
+    if (c->type == ADV_TYPE_NONE || memcmp(c->id.pub_key, key, len)) continue;
+    if (relay && len <= 3 && c->type != ADV_TYPE_REPEATER && c->type != ADV_TYPE_ROOM) continue; // only those pass packets on
+    if (!hits++) first = c;
+  }
+  return hits;
+}
+
+bool CardputerMesh::hasRoute(const uint8_t key[32]) {
+  ContactInfo *c = contactBy(key);
+  return c && c->out_path_len != OUT_PATH_UNKNOWN;
+}
+void CardputerMesh::forgetRoute(const uint8_t key[32]) {
+  if (ContactInfo *c = contactBy(key)) { resetPathTo(*c); onContactPathUpdated(*c); } // saves it and tells the phone
+}
+void CardputerMesh::setFavourite(const uint8_t key[32], bool on) {
+  if (ContactInfo *c = contactBy(key)) { c->flags = on ? c->flags | 1 : c->flags & ~1; onContactPathUpdated(*c); }
+}
+bool CardputerMesh::deleteContact(const uint8_t key[32]) {
+  ContactInfo *c = contactBy(key);
+  uint8_t k[32];
+  memcpy(k, key, 32);
+  if (!c || !removeContact(*c)) return false;
+  onContactOverwrite(k); // deletes its advert and tells the phone
+  _store.saveContacts(this, [](const ContactInfo &x) { return x.type != ADV_TYPE_NONE; });
+  return true;
+}
+bool CardputerMesh::storeChannel(int slot, const ChannelDetails &c) {
+  if (!setChannel(slot, c)) return false;
+  _store.saveChannels(this);
+  return true;
 }

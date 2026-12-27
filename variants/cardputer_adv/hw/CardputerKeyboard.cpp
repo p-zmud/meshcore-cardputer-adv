@@ -34,10 +34,15 @@ void CardputerKeyboard::begin() {
   tio.matrix(7, 8);
   tio.flush();
   tio.enableInterrupts();
+  pinMode(PIN_KEYBOARD_INT, INPUT_PULLUP);
 }
 
 Keyboard::Event CardputerKeyboard::poll() {
   Keyboard::Event result;
+  result.modifiers = modifiers;
+  // The chip pulls its interrupt pin low when it has events. Asking now and then anyway costs little.
+  if (digitalRead(PIN_KEYBOARD_INT) && millis() - last_poll < 100) return result;
+  last_poll = millis();
   result.changed = tio.available() > 0;
 
   if (result.changed) {

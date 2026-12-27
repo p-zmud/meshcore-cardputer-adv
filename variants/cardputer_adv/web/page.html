@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>MeshCore</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--line:#dde3e8;--text:#12181d;--dim:#566470;--accent:#2a78d6;--on:#fff;--sel:#e3eefb;--mine:#d8e9fc;--good:#0b7a3b;--warn:#9a5b00;--bad:#b3261e;--r:12px}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1418;--card:#171e24;--line:#2a343c;--text:#eef2f5;--dim:#9fb0bc;--accent:#3987e5;--on:#fff;--sel:#1d3247;--mine:#1b3f63;--good:#5fd38c;--warn:#f0b35a;--bad:#ff8a80}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--card);border-radius:9px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on)}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input,select,textarea{border:1px solid var(--line);background:var(--card);border-radius:9px;padding:8px 10px;width:100%;min-width:0}
+header{display:flex;gap:12px;align-items:center;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+header b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#info{color:var(--dim);font-size:13px;margin-left:auto;text-align:right;white-space:nowrap}
+#info.bad{color:var(--bad)}
+main{flex:1;display:flex;min-height:0}
+#side{width:340px;flex:none;border-right:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;min-height:0}
+nav{display:flex;border-bottom:1px solid var(--line)}
+nav button{flex:1;border:0;border-radius:0;background:none;padding:11px 4px;color:var(--dim);border-bottom:2px solid transparent}
+nav button[aria-selected=true]{color:var(--accent);border-color:var(--accent);font-weight:600}
+#tools{padding:10px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+#tools:empty{display:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:0 1 auto}
+.row>.wide{flex:1}
+#list{overflow:auto;flex:1;overscroll-behavior:contain}
+.item{display:flex;width:100%;gap:10px;align-items:center;text-align:left;border:0;border-radius:0;background:none;padding:10px 12px;border-bottom:1px solid var(--line)}
+.item:hover{background:var(--bg)}
+.item.on{background:var(--sel)}
+.item>div{flex:1;min-width:0}
+.item b,.item small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item small,.dim{color:var(--dim)}
+.item time{color:var(--dim);font-size:12px;float:right;margin-left:8px}
+.badge{background:var(--accent);color:var(--on);border-radius:99px;font-size:12px;padding:1px 7px;font-weight:600}
+.badge.at{background:var(--bad)}
+.mark{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:600;flex:none;background:var(--bg);border:1px solid var(--line);font-size:14px}
+#pane{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+#top{display:flex;gap:8px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);background:var(--card)}
+#top b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#back{display:none}
+#body{flex:1;overflow:auto;padding:14px;overscroll-behavior:contain}
+.empty{color:var(--dim);text-align:center;margin:16vh auto;max-width:34em;padding:0 16px}
+.day{text-align:center;color:var(--dim);font-size:12px;margin:14px 0 6px}
+.msg{max-width:min(78%,40em);width:fit-content;margin:5px 0;padding:7px 11px;border-radius:14px;background:var(--card);border:1px solid var(--line);overflow-wrap:anywhere;cursor:pointer}
+.msg.out{margin-left:auto;background:var(--mine);border-color:transparent}
+.msg.call{border-color:var(--accent)}
+.msg .who{font-weight:600;font-size:13px}
+.msg .meta{color:var(--dim);font-size:12px;text-align:right}
+.msg .more{border-top:1px solid var(--line);margin-top:6px;padding-top:6px;font-size:13px}
+.good{color:var(--good)!important}.warn{color:var(--warn)!important}.bad{color:var(--bad)!important}
+#write{display:flex;gap:8px;align-items:flex-end;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card)}
+#write textarea{resize:none;height:40px;max-height:120px}
+#left{color:var(--dim);font-size:12px;min-width:28px;text-align:right;padding-bottom:11px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:0 auto 14px;max-width:960px}
+.card h2{font-size:15px;margin:0 0 10px}
+.card h2 small{font-weight:400;color:var(--dim)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0 auto 14px;max-width:960px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 14px}
+.tile b{display:block;font-size:22px;line-height:1.3}
+.tile small{color:var(--dim)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--dim);font-size:13px;text-align:left}
+td,th{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+td.n,th.n{text-align:right}
+tr:last-child td{border:0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
+label.set{display:grid;grid-template-columns:minmax(120px,1fr) minmax(130px,260px);gap:12px;align-items:center;padding:7px 0}
+label.set small{display:block;color:var(--dim)}
+label.set input[type=checkbox]{width:20px;height:20px;justify-self:end}
+.bars{display:inline-flex;gap:2px;align-items:flex-end;height:14px;vertical-align:-2px}
+.bars i{width:3px;background:var(--line)}
+.bars i.f{background:var(--c)}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 16px;border-radius:99px;max-width:90vw;z-index:9;box-shadow:0 4px 18px #0004}
+#chart{position:relative}
+#tip{position:absolute;top:-4px;background:var(--text);color:var(--bg);border-radius:7px;padding:3px 9px;font-size:13px;pointer-events:none;white-space:nowrap;transform:translateX(-50%)}
+svg{display:block;width:100%}
+#login{margin:auto;width:min(340px,90vw);display:grid;gap:12px}
+@media(max-width:760px){
+ #side{width:100%;border:0}#pane{display:none}
+ .open #side{display:none}.open #pane{display:flex}#back{display:block}
+ .open header{display:none}#info{font-size:12px}.msg{max-width:88%}
+}
+@media(prefers-reduced-motion:no-preference){#body{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<form id="login" class="card" hidden>
+ <h2>MeshCore on Cardputer</h2>
+ <label for="pass" class="dim">The password is on the Cardputer: press Opt, then "Open on a phone or computer".</label>
+ <input id="user" type="text" value="cardputer" autocomplete="username" hidden>
+ <input id="pass" type="password" autocomplete="current-password" required>
+ <button class="main">Open</button>
+</form>
+<header id="head" hidden><b id="name"></b><span id="info" role="status"></span></header>
+<main id="app" hidden>
+ <section id="side">
+  <nav role="tablist" id="tabs"></nav>
+  <div id="tools"></div>
+  <div id="list"></div>
+ </section>
+ <section id="pane">
+  <div id="top"><button id="back" aria-label="Back">&larr;</button><b id="title"></b><span id="acts" class="row"></span></div>
+  <div id="body"></div>
+  <form id="write" hidden><textarea id="text" rows="1" aria-label="Message" placeholder="Message"></textarea><span id="left"></span><button class="main">Send</button></form>
+ </section>
+</main>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+// Names and messages come from strangers over the air: they only ever become text, never HTML.
+function el(tag,props,...kids){
+  const e=document.createElement(tag);
+  for(const k in props||{}){const v=props[k];if(v==null||v===false)continue;
+    if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='class')e.className=v;else if(k==='style')e.style.cssText=v;else if(k in e&&k!=='list')e[k]=v;else e.setAttribute(k,v)}
+  e.append(...kids.flat(9).filter(x=>x!=null&&x!==false));return e}
+function svg(tag,props,...kids){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in props)e.setAttribute(k,props[k]);e.append(...kids);return e}
+const S={tab:'chats',chat:null,node:null,state:null,contacts:[],msgs:[],older:0,max:160,find:'',type:0,sort:'heard',open:new Set(),drafts:{},rev:-1,heard:null,live:false};
+const TYPES=['Unknown','Person','Repeater','Room','Sensor'],MARK=['?','','R','@','S'];
+let toastTimer;
+function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4000)}
+
+// ---------------------------------------------------------------- talking to the device
+async function api(path,form){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),9000);
+  try{
+    const r=await fetch(path,form?{method:'POST',headers:{'X-MeshCore':'1','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(form).toString(),signal:c.signal}:{cache:'no-store',signal:c.signal});
+    if(r.status===401){showLogin();throw 0}
+    if(!r.ok)throw new Error(await r.text());
+    return form?null:await r.json();
+  }finally{clearTimeout(t)}
+}
+async function act(form,done){
+  try{await api('/api/do',form);if(done)toast(done);poll();return true}
+  catch(e){if(e)toast(e.name==='AbortError'||e instanceof TypeError?'The Cardputer does not answer':e.message);return false}
+}
+function showLogin(){clearTimeout(timer);$('app').hidden=$('head').hidden=true;$('login').hidden=false;$('pass').focus()}
+$('login').onsubmit=async e=>{e.preventDefault();
+  try{await api('/api/login',{password:$('pass').value});$('pass').value='';$('toast').hidden=true;start()}catch(x){if(x)toast(x instanceof TypeError?'The Cardputer does not answer':x.message);$('pass').select()}};
+
+// ---------------------------------------------------------------- words
+const DAY=86400,clock=t=>t>1735689600;
+function when(t,full){
+  if(!clock(t))return'';const d=new Date(t*1e3),n=new Date(S.state.now*1e3),h=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  return d.toDateString()===n.toDateString()?h:full?d.toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})+' '+h:S.state.now-t<6*DAY?d.toLocaleDateString([],{weekday:'short'}):d.toLocaleDateString([],{day:'numeric',month:'short'})}
+const span=s=>s<60?s+' s':s<3600?Math.floor(s/60)+' min':s<DAY?Math.floor(s/3600)+' h':Math.floor(s/DAY)+' d';
+const ago=t=>!clock(t)?'never':S.state.now-t<5?'now':span(Math.max(0,S.state.now-t))+' ago';
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+const hue=s=>{let h=0;for(const c of s)h=h*31+c.codePointAt(0)>>>0;return h%360};
+const colour=s=>`color:light-dark(hsl(${hue(s)} 75% 32%),hsl(${hue(s)} 75% 74%))`;
+function nameOf(hash){ // a short piece of a key may fit several stations
+  const hit=S.contacts.filter(c=>c.key.startsWith(hash)&&(hash.length>6||c.type===2||c.type===3));
+  return hit.length===1?hit[0].name+(hash.length===2?'?':''):hash}
+const route=l=>l.length?l.map(nameOf).join(' › '):'direct';
+function km(c){const s=S.state;if(!s||!(s.lat||s.lon)||c.lat==null)return null;const r=Math.PI/180,a=Math.sin((c.lat-s.lat)*r/2)**2+Math.cos(s.lat*r)*Math.cos(c.lat*r)*Math.sin((c.lon-s.lon)*r/2)**2;return 12742*Math.asin(Math.sqrt(a))}
+function heading(c){const s=S.state,r=Math.PI/180,y=Math.sin((c.lon-s.lon)*r)*Math.cos(c.lat*r),x=Math.cos(s.lat*r)*Math.sin(c.lat*r)-Math.sin(s.lat*r)*Math.cos(c.lat*r)*Math.cos((c.lon-s.lon)*r);return['N','NE','E','SE','S','SW','W','NW'][Math.round(((Math.atan2(y,x)/r+360)%360)/45)%8]}
+const far=c=>{const d=km(c);return d==null?'':d<1?Math.round(d*1000)+' m':d.toFixed(d<10?1:0)+' km'};
+function bars(n){return el('span',{class:'bars',style:`--c:var(--${n>2?'good':n>1?'warn':'bad'})`,title:n+' of 4 bars'},[1,2,3,4].map(i=>el('i',{class:i<=n?'f':'',style:`height:${2+i*3}px`})))}
+
+// ---------------------------------------------------------------- the list on the left
+const TABS={chats:'Chats',nodes:'Nodes',radio:'Radio',settings:'Settings'};
+function tab(t){S.tab=t;S.chat=S.node=null;document.body.classList.toggle('open',t==='radio'||t==='settings');tools();draw();if(t==='nodes')loadContacts();if(t==='radio')loadHeard();if(t==='settings')loadSettings()}
+function tabs(){const n=(S.state.chats||[]).reduce((a,c)=>a+(c.muted?0:c.unread||0),0);
+  document.title=(n?`(${n}) `:'')+S.state.name+' · MeshCore';
+  $('tabs').replaceChildren(...Object.entries(TABS).map(([k,v])=>el('button',{role:'tab','aria-selected':String(S.tab===k),onclick:()=>tab(k)},v,k==='chats'&&n?' '+n:'')))}
+function tools(){
+  const say=(far)=>act({do:'advert',far},far==='1'?'Announced, repeaters pass it on':'Announced to stations nearby');
+  $('tools').replaceChildren(...(S.tab==='chats'?[el('div',{class:'row'},el('button',{onclick:addChannel},'Add channel'),el('button',{onclick:()=>say('1')},'Announce me'))]:
+   S.tab==='nodes'?[el('input',{type:'search',placeholder:'Search by name or key',value:S.find,'aria-label':'Search',oninput:e=>{S.find=e.target.value;list()}}),
+    el('div',{class:'row'},el('select',{class:'wide','aria-label':'Show',onchange:e=>{S.type=+e.target.value;list()}},['Everyone','People','Repeaters','Rooms','Sensors'].map((x,i)=>el('option',{value:i,selected:S.type===i},x))),
+     el('select',{class:'wide','aria-label':'Sort',onchange:e=>{S.sort=e.target.value;list()}},[['heard','Last heard'],['name','Name'],['far','Distance']].map(([k,v])=>el('option',{value:k,selected:S.sort===k},v))))]:
+   S.tab==='radio'?[el('div',{class:'row'},el('button',{onclick:()=>act({do:'discover'},'Asking who is nearby...')},'Find repeaters'),el('button',{onclick:()=>say('0')},'Announce nearby'))]:[]))}
+function list(){
+  const keep=$('list').scrollTop;let rows=[];
+  if(S.tab==='chats'){
+    const l=[...S.state.chats].sort((a,b)=>(clock(b.time)?b.time:0)-(clock(a.time)?a.time:0)||(b.order||0)-(a.order||0));
+    rows=l.map(c=>el('button',{class:'item'+(S.chat===c.id?' on':''),onclick:()=>openChat(c.id)},
+      el('span',{class:'mark',style:c.ch?'':colour(c.name)},c.ch?'#':[...c.name][0]||'?'),
+      el('div',null,el('time',null,when(c.time||0)),el('b',null,c.name.replace(/^#/,c.ch?'':'#')+(c.muted?' (muted)':'')),el('small',null,c.text==null?'No messages yet':(c.out?'You: ':'')+plain(c.text))),
+      c.unread?el('span',{class:'badge'+(c.mention?' at':'')},c.unread):null));
+  }else if(S.tab==='nodes'){
+    const q=S.find.toLowerCase(),d=c=>km(c)??1e9;
+    const l=S.contacts.filter(c=>(!S.type||c.type===S.type)&&(!q||c.name.toLowerCase().includes(q)||c.key.toLowerCase().startsWith(q)));
+    l.sort((a,b)=>b.fav-a.fav||(S.sort==='name'?a.name.localeCompare(b.name):S.sort==='far'?d(a)-d(b):b.heard-a.heard));
+    rows=l.map(c=>el('button',{class:'item'+(S.node===c.key?' on':''),onclick:()=>openNode(c.key)},
+      el('span',{class:'mark',style:colour(c.name),title:TYPES[c.type]||''},MARK[c.type]||[...c.name][0]||'?'),
+      el('div',null,el('time',null,far(c)),el('b',null,(c.fav?'★ ':'')+c.name),el('small',null,`${TYPES[c.type]||'?'}, ${ago(c.heard)}, ${c.route?c.route.length?plural(c.route.length,'hop'):'direct':'no route'}`))));
+    if(!rows.length)rows=[el('p',{class:'empty'},S.contacts.length?'Nothing fits.':'No stations yet. They appear when they announce themselves.')];
+  }else rows=(S.tab==='radio'?['Overview','Packets per minute','Heard directly','Latest packets','This device']:SET.map(x=>x[0])).map((t,i)=>el('button',{class:'item',onclick:()=>{document.body.classList.add('open');const c=$('body').children[i];if(c)c.scrollIntoView({block:'start'})}},t));
+  $('list').replaceChildren(...rows);$('list').scrollTop=keep}
+const plain=t=>t.replace(/@\[([^\]]*)\]/g,'@$1');
+
+// ---------------------------------------------------------------- the right side
+function draw(){tabs();list();$('write').hidden=!S.chat;
+  if(S.tab==='chats'){if(!S.chat)blank('Choose a conversation.')}
+  else if(S.tab==='nodes'){S.node?node():blank('Choose a station.')}
+  else if(S.tab==='radio')radio()}
+function head(title,...acts){$('title').textContent=title;$('acts').replaceChildren(...acts.filter(Boolean))}
+function blank(t){head('');$('body').replaceChildren(el('p',{class:'empty'},t))}
+$('back').onclick=()=>{S.chat=S.node=null;document.body.classList.remove('open');if(S.tab==='radio'||S.tab==='settings')tab('chats');else draw()};
+
+// ---------------------------------------------------------------- a conversation
+async function openChat(id){
+  if(S.chat)S.drafts[S.chat]=$('text').value;
+  S.tab='chats';S.chat=id;S.msgs=[];S.older=0;S.open.clear();$('text').value=S.drafts[id]||'';
+  document.body.classList.add('open');tools();draw();$('body').replaceChildren();await loadChat(true);count();if(innerWidth>760)$('text').focus()}
+async function loadChat(first,before){
+  const id=S.chat;let r;
+  try{r=await api('/api/chat?id='+encodeURIComponent(id)+(before?'&before='+before:''))}catch(e){return}
+  if(id!==S.chat)return;
+  if(r.gone){S.chat=null;draw();return}
+  const box=$('body'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60,high=box.scrollHeight;
+  if(before){S.msgs=[...r.list,...S.msgs];S.older=r.older}
+  else{const start=r.list.length?r.list[0].at:0,old=S.msgs.filter(m=>m.at<start),last=S.msgs.length?S.msgs[S.msgs.length-1].at:0;
+    if(old.length&&last>=start)S.msgs=[...old,...r.list];else{S.msgs=r.list;S.older=r.older}
+    S.rev=r.rev}
+  S.max=r.max;chat(r.name);
+  if(before)box.scrollTop=box.scrollHeight-high;else if(first||end)box.scrollTop=box.scrollHeight;
+  const c=S.state.chats.find(c=>c.id===id);
+  if(c&&c.unread&&!document.hidden){c.unread=0;tabs();list();api('/api/do',{do:'read',id}).catch(()=>{})}}
+function said(t){ // text with links and names made visible
+  const out=[];let at=0;
+  for(const m of t.matchAll(/https?:\/\/[^\s<>"]+|@\[([^\]]+)\]/g)){out.push(t.slice(at,m.index));at=m.index+m[0].length;
+    out.push(m[1]?el('b',{class:m[1]===S.state.name?'warn':''},'@'+m[1]):el('a',{href:m[0],target:'_blank',rel:'noopener noreferrer',onclick:e=>e.stopPropagation()},m[0]))}
+  return[...out,t.slice(at)]}
+function chat(name){
+  const me=S.state.chats.find(c=>c.id===S.chat)||{},channel=S.chat[0]==='c'&&S.chat.includes('-');
+  head(name,channel?el('button',{onclick:()=>act({do:'mute',id:S.chat,on:me.muted?0:1},me.muted?'Sounds are back':'Muted').then(()=>chat(name))},me.muted?'Unmute':'Mute'):el('button',{onclick:()=>openNode(S.chat)},'Details'),
+   el('button',{onclick:save},'Save as text'),
+   el('button',{class:'danger',onclick:()=>confirm(`Delete all messages of ${name} from the card?`)&&act({do:'clear',id:S.chat}).then(()=>{S.msgs=[];loadChat(true)})},'Clear'),
+   channel?el('button',{class:'danger',onclick:()=>confirm(`Remove ${name}? You need its key to join again.`)&&act({do:'remove',id:S.chat},'Channel removed').then(ok=>{if(ok){S.chat=null;draw()}})},'Remove'):null);
+  let day='';const out=[];
+  if(S.older)out.push(el('div',{class:'day'},el('button',{onclick:()=>loadChat(false,S.older)},'Earlier messages')));
+  for(const m of S.msgs){
+    const d=clock(m.time)?new Date(m.time*1e3).toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'}):'';
+    if(d&&d!==day)out.push(el('div',{class:'day'},day=d));
+    let who='',t=m.text;
+    const cut=t.indexOf(': ');if(!m.out&&(channel||me.type===3)&&cut>0&&cut<33){who=t.slice(0,cut);t=t.slice(cut+2)}
+    const [state,cls]=m.out?status(m):['',''];
+    const bubble=el('div',{class:'msg'+(m.out?' out':'')+(t.includes(`@[${S.state.name}]`)?' call':''),tabIndex:0,onclick:()=>{if(getSelection().toString())return;S.open.has(m.at)?S.open.delete(m.at):S.open.add(m.at);chat(name)},onkeydown:e=>{if(e.key==='Enter'&&e.target===bubble)bubble.click()}},
+      who?el('div',{class:'who',style:colour(who)},who):null,el('div',null,said(t)),
+      el('div',{class:'meta'},clock(m.time)?new Date(m.time*1e3).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'',state?' · ':'',state?el('span',{class:cls},state):null,!m.out&&m.hops!=null?' · '+(m.hops?plural(m.hops,'hop'):'direct'):''),
+      S.open.has(m.at)?el('div',{class:'more'},m.out?m.via&&m.via.length?'Relayed by '+m.via.map(nameOf).join(', '):'No repeater heard passing it on':m.via?(m.hops?'Came through '+route(m.via)+(m.hops>m.via.length?' …':''):'Came directly'):'Route unknown',
+        !m.out&&m.rssi?el('div',{class:'dim'},`Signal ${m.rssi} dBm, SNR ${m.snr} dB`):null,
+        el('div',{class:'row',style:'margin-top:6px'},m.out?el('button',{onclick:e=>{e.stopPropagation();send(m.text)}},'Send again'):who?el('button',{onclick:e=>{e.stopPropagation();$('text').value=`@[${who}] `;count();$('text').focus()}},'Reply'):null)):null);
+    out.push(bubble)}
+  if(!S.msgs.length)out.push(el('p',{class:'empty'},'No messages yet.'));
+  const at=$('body').scrollTop;$('body').replaceChildren(...out);$('body').scrollTop=at}
+function status(m){switch(m.state){
+  case 1:return[m.of?`sending, try ${m.try} of ${m.of}`:'sending',''];
+  case 3:return['✓ delivered'+(m.rtt?` in ${(m.rtt/10).toFixed(1)} s`:''),'good'];
+  case 4:return['✗ not delivered','bad'];
+  case 2:return[m.hops?'relayed by '+m.hops:'sent',''];
+  default:return['','']}}
+async function save(){
+  const id=S.chat,name=$('title').textContent;let all=[],before=0;toast('Collecting messages...');
+  try{do{const r=await api('/api/chat?id='+encodeURIComponent(id)+(before?'&before='+before:''));all=[...r.list,...all];if(before&&r.older>=before)break;before=r.older}while(before)}catch(e){toast('That did not work');return}
+  const t=all.map(m=>(clock(m.time)?new Date(m.time*1e3).toLocaleString()+'  ':'')+(m.out?S.state.name+': ':'')+m.text).join('\n')+'\n',a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'text/plain'})),download:name.replace(/[^\p{L}\p{N}]+/gu,'_')+'.txt'});
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast(plural(all.length,'message')+' saved')}
+const bytes=t=>new TextEncoder().encode(t).length;
+function count(){const t=$('text'),n=S.max-bytes(t.value);$('left').textContent=n<60?n:'';$('left').className=n<0?'bad':'';t.style.height='40px';t.style.height=Math.min(120,t.scrollHeight+2)+'px'}
+async function send(t){
+  t=t.replace(/\s+/g,' ').trim();if(!t)return false;
+  if(bytes(t)>S.max){toast(`Too long by ${bytes(t)-S.max} bytes`);return false}
+  if(!await act({do:'send',id:S.chat,text:t}))return false;
+  await loadChat(true);return true}
+$('text').oninput=count;
+$('text').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('write').requestSubmit()}};
+let sending=false;
+$('write').onsubmit=async e=>{e.preventDefault();if(sending)return;sending=true;const id=S.chat;if(await send($('text').value)&&S.chat===id){$('text').value='';count()}sending=false};
+async function addChannel(){
+  const name=prompt('#name joins a public topic, any other name is a private channel');if(!name||!name.trim())return;
+  let secret='';if(name.trim()[0]!=='#'){secret=prompt('32 hex digits of its key. Leave empty to make a new one');if(secret===null)return}
+  act({do:'add',name:name.trim(),secret:secret.trim()},'Channel added')}
+
+// ---------------------------------------------------------------- a station
+function openNode(key){if(S.chat)S.drafts[S.chat]=$('text').value;S.tab='nodes';S.chat=null;S.node=key;document.body.classList.add('open');tools();draw();if(!S.contacts.length)loadContacts()}
+function node(){
+  const c=S.contacts.find(c=>c.key===S.node);
+  if(!c){blank('This station is not in your contacts.');return}
+  const id=c.key,t=S.state.trace,mine=t.state&&t.key===id,talk=c.type===1||c.type===3;
+  head(c.name,talk?el('button',{class:'main',onclick:()=>openChat(id)},'Message'):null,el('button',{disabled:mine&&t.state===1,onclick:()=>act({do:'ping',id})},mine&&t.state===1?'Waiting...':'Ping'));
+  const facts=[['Type',TYPES[c.type]||'?'],['Last heard',ago(c.heard)],['Distance',far(c)&&far(c)+' '+heading(c)],['Position',c.lat!=null&&el('a',{href:`https://www.openstreetmap.org/?mlat=${c.lat}&mlon=${c.lon}#map=13/${c.lat}/${c.lon}`,target:'_blank',rel:'noopener noreferrer'},`${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`)],
+    ['Route',c.route?route(c.route):'none, messages go everywhere'],['Announcement',c.came&&'came '+(c.came_hops?'through '+route(c.came)+(c.came_hops>c.came.length?' …':''):'directly')],['Key',c.key]];
+  const after=(p,then)=>p.then(ok=>{if(ok){loadContacts();if(then)then()}});
+  $('body').replaceChildren(
+    mine?el('div',{class:'card'},el('h2',null,'Ping'),pingText(t)):'',
+    el('div',{class:'card'},el('dl',null,facts.filter(f=>f[1]).map(([a,b])=>[el('dt',null,a),el('dd',null,b)]))),
+    el('div',{class:'card row'},
+      el('button',{onclick:()=>after(act({do:'star',id,on:c.fav?0:1}))},c.fav?'Remove star':'Add star'),
+      c.type===3?el('button',{onclick:()=>{const p=prompt('Room password, often empty or "hello"','');if(p!==null)act({do:'login',id,password:p},'Asking the room to let you in...')}},'Join the room'):null,
+      c.route?el('button',{onclick:()=>after(act({do:'route',id},'Route forgotten'))},'Forget route'):null,
+      el('button',{class:'danger',onclick:()=>confirm(`Delete ${c.name}? It comes back with its next announcement.`)&&after(act({do:'remove',id},'Deleted'),()=>{S.node=null;$('back').click()})},'Delete')))}
+function pingText(t){
+  if(t.state===1)return el('p',{class:'dim'},'Waiting for the answer...');
+  if(t.state===3)return el('p',{class:'bad'},'No answer.');
+  const n=S.state.name,stops=[n,...t.hops.map(nameOf),n];
+  return el('div',null,el('p',null,`Answered in ${(t.ms/1000).toFixed(1)} s.`),el('div',{class:'scroll'},el('table',null,el('tr',null,el('th',null,'From'),el('th',null,'To'),el('th',{class:'n'},'SNR')),t.snr.map((v,i)=>el('tr',null,el('td',null,stops[i]),el('td',null,stops[i+1]),el('td',{class:'n'},v+' dB'))))))}
+
+// ---------------------------------------------------------------- radio
+function radio(){
+  const s=S.state,h=S.heard;head('Radio');
+  if(!h){$('body').replaceChildren(el('p',{class:'empty'},'Loading...'));return}
+  const total=h.minutes.reduce((a,b)=>a+b,0),r=s.radio;
+  const tile=(v,t)=>el('div',{class:'tile'},el('b',null,v),el('small',null,t));
+  const table=(heads,rows)=>el('div',{class:'scroll'},el('table',null,el('tr',null,heads.map(x=>el('th',{class:x[0]==='>'?'n':''},x.replace('>','')))),rows.map(r=>el('tr',null,r.map((x,i)=>el('td',{class:heads[i][0]==='>'?'n':''},x))))));
+  const at=$('body').scrollTop,hover=S.hover;
+  $('body').replaceChildren(
+    el('div',{class:'tiles'},tile(total,'packets in 30 minutes'),tile(h.stations.filter(x=>x.age<900).length,'stations heard in 15 minutes'),tile(r.noise+' dBm','background noise'),tile(span(s.air),'spent sending since start')),
+    el('div',{class:'card'},el('h2',null,'Packets per minute ',el('small',null,'last 30 minutes')),chart(h.minutes)),
+    el('div',{class:'card'},el('h2',null,'Heard directly ',el('small',null,'the station that sent the last hop')),h.stations.length?table(['Station','Signal','>SNR','>RSSI','>Best','>Packets','>Last','Hears you'],h.stations.map(x=>[
+      el('span',null,nameOf(x.key)),bars(x.bars),x.snr+' dB',x.rssi+' dBm',x.best+' dBm',x.count,span(x.age),x.back!=null?`yes, ${x.back} dB`:''])):el('p',{class:'dim'},'Nobody yet. Find repeaters asks the neighbourhood.')),
+    el('div',{class:'card'},el('h2',null,'Latest packets'),h.packets.length?table(['>Age','Type','From','Way','>SNR','>RSSI','>Bytes'],h.packets.map(p=>[span(p.age),p.type,p.from?nameOf(p.from):'unknown',p.flood?p.hops?plural(p.hops,'hop'):'direct':'routed',p.snr+' dB',p.rssi+' dBm',p.len])):el('p',{class:'dim'},'Nothing received yet.')),
+    el('div',{class:'card'},el('h2',null,'This device'),el('dl',null,[['Radio',`${r.preset?r.preset+': ':''}${r.freq} MHz, SF${r.sf}, BW ${r.bw} kHz, CR${r.cr}, ${r.power} dBm`],['Packets',`${s.rx} received, ${s.tx} sent, ${s.bad} damaged`],['GPS',!s.gps?'off':s.fix?`${s.lat}, ${s.lon}, ${plural(s.sats,'satellite')}`:`searching, ${plural(s.sats,'satellite')}`],['Battery',`${s.battery} %, ${(s.mv/1000).toFixed(2)} V`],['Running for',span(s.up)],['Free memory',Math.round(s.ram/1024)+' KB'],['Key',s.key],['Version',s.version]].map(([a,b])=>[el('dt',null,a),el('dd',null,b)]))));
+  $('body').scrollTop=at;if(hover!=null&&S.point)S.point(hover)}
+function chart(v){ // the current minute is on the right
+  const W=720,H=130,top=Math.max(4,...v),step=top>40?20:top>16?10:top>8?4:2,max=Math.ceil(top/step)*step,w=(W-34)/v.length,y=n=>H-18-n/max*(H-30);
+  const g=svg('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':`Packets per minute, the highest is ${Math.max(...v)}`}),tip=el('div',{id:'tip',hidden:true}),box=el('div',{id:'chart'},g,tip);
+  for(let n=0;n<=max;n+=step)g.append(svg('line',{x1:28,x2:W-6,y1:y(n),y2:y(n),stroke:'var(--line)'}),svg('text',{x:22,y:y(n)+4,'text-anchor':'end','font-size':11,fill:'var(--dim)'},String(n)));
+  for(const m of[30,20,10,0])g.append(svg('text',{x:m===30?28:W-6-m*w,y:H-3,'text-anchor':m===30?'start':m?'middle':'end','font-size':11,fill:'var(--dim)'},m?m+' min ago':'now'));
+  const b=v.map((n,i)=>{const x=28+i*w+1,h=y(0)-y(n),r=Math.min(4,h);const p=svg('path',{d:n?`M${x} ${y(0)}v${-(h-r)}q0 ${-r} ${r} ${-r}h${w-2-2*r}q${r} 0 ${r} ${r}v${h-r}z`:'',fill:'var(--accent)'});g.append(p);return p});
+  S.point=i=>{S.hover=i;b.forEach((p,k)=>p.setAttribute('opacity',i==null||k===i?1:.45));tip.hidden=i==null;if(i!=null){const m=v.length-1-i;tip.textContent=`${plural(v[i],'packet')}, ${m?m+' min ago':'this minute'}`;tip.style.left=Math.min(88,Math.max(12,(28+(i+.5)*w)/W*100))+'%'}};
+  box.onpointermove=e=>{const r=g.getBoundingClientRect(),i=Math.floor(((e.clientX-r.left)/r.width*W-28)/w);S.point(i>=0&&i<v.length?i:null)};box.onpointerleave=()=>S.point(null);return box}
+
+// ---------------------------------------------------------------- settings
+const OFF=[[15,'15 s'],[30,'30 s'],[60,'1 min'],[120,'2 min'],[300,'5 min'],[0,'never']],to=(a,b)=>Array.from({length:b-a+1},(_,i)=>[a+i,a+i]);
+const SET=[['You',['name','Name','text','Everybody on the mesh sees it'],['position','Position in announcements','check'],['tz','Time zone','pick',to(-12,14).map(([v])=>[v,'UTC'+(v<0?'':'+')+v])]],
+ ['Radio',['preset','Country','preset'],['freq','Frequency, MHz','number','Must be the same as in the network around you'],['bw','Bandwidth, kHz','pick',[7.8,10.4,15.6,20.8,31.25,41.7,62.5,125,250,500].map(v=>[v,v])],['sf','Spreading factor','pick',to(5,12)],['cr','Coding rate','pick',to(5,8)],['power','Power, dBm','number'],['hash','Path hash size','pick',to(1,3)],['scope','Region scope','text','Only repeaters of this region pass your messages on. Empty: all']],
+ ['Screen and sound',['brightness','Brightness','pick',to(1,10)],['off','Screen off after','pick',OFF],['light','Light colours','check'],['wake','Light up for messages','check'],['volume','Volume','pick',to(0,10)],['clicks','Key clicks','check']],
+ ['Phone and web',['link','Connection','pick',[[0,'Bluetooth'],[1,'Wi-Fi'],[2,'Own hotspot']],'This page works with Wi-Fi and hotspot'],['ssid','Wi-Fi network','text'],['password','Wi-Fi password','password','Stored on the card without encryption'],['webkey','Password of this page and of the hotspot','password','8 to 16 characters'],['apps','MeshCore apps over Wi-Fi','check','They connect to port 5000 without a password']],
+ ['Device',['gps','GPS','check'],['sleep','Sleep with screen off','check'],['autoadd','Save new stations','check']]];
+const NEEDS=['link','ssid','password','webkey','apps'];
+let conf=null;
+async function loadSettings(){head('Settings');$('body').replaceChildren(el('p',{class:'empty'},'Loading...'));try{conf=await api('/api/settings')}catch(e){return}if(S.tab==='settings')settings()}
+function settings(){
+  const now={},mark=()=>{save.disabled=!Object.keys(now).length},inputs={};
+  const save=el('button',{class:'main',disabled:true},'Save');
+  const change=(k,v)=>{if(String(conf[k]??'')===String(v))delete now[k];else now[k]=v;
+    if(['freq','bw','sf','cr'].includes(k))inputs.preset.value=which();mark()};
+  const value=k=>now[k]??conf[k],which=()=>conf.presets.findIndex(p=>Math.abs(p.freq-value('freq'))<.0005&&Math.abs(p.bw-value('bw'))<.05&&p.sf==value('sf')&&p.cr==value('cr'));
+  const field=([k,label,kind,x,y])=>{let i;const note=typeof x==='string'?x:y;
+    if(kind==='check')i=el('input',{type:'checkbox',checked:!!conf[k],onchange:()=>change(k,i.checked?1:0)});
+    else if(kind==='pick'){const has=x.some(([v])=>v==conf[k]);i=el('select',{onchange:()=>change(k,i.value)},(has?x:[...x,[conf[k],conf[k]]]).map(([v,t])=>el('option',{value:v,selected:v==conf[k]},t)))}
+    else if(kind==='preset')i=el('select',{onchange:()=>{const p=conf.presets[i.value];if(p)for(const q of['freq','bw','sf','cr','hash']){if(q==='hash'&&!p.hash)continue;inputs[q].value=p[q];change(q,p[q])}}},[el('option',{value:-1},'own settings'),...conf.presets.map((p,n)=>el('option',{value:n},p.name))]);
+    else i=el('input',{type:kind==='password'?'password':'text',inputMode:kind==='number'?'decimal':'text',autocomplete:kind==='password'?'new-password':'off',value:kind==='password'?'':conf[k],placeholder:k==='password'&&conf.has_password?'unchanged':k==='webkey'?'unchanged':'',oninput:()=>{if(kind==='password'&&!i.value){delete now[k];mark()}else change(k,i.value.replace(',',kind==='number'?'.':','))}});
+    inputs[k]=i;return el('label',{class:'set'},el('span',null,label,note?el('small',null,note):null),i)};
+  save.onclick=async()=>{const again=NEEDS.some(k=>k in now);save.disabled=true;
+    if(!await act({do:'settings',...now},'Saved')){mark();return}
+    await loadSettings();if(again&&confirm('The new connection works after a restart. Restart now?'))act({do:'restart'},'Restarting...')};
+  head('Settings',save,el('button',{onclick:()=>confirm('Restart the Cardputer?')&&act({do:'restart'},'Restarting...')},'Restart'));
+  $('body').replaceChildren(...SET.map(([t,...f])=>el('div',{class:'card'},el('h2',null,t),f.map(field))));
+  inputs.preset.value=which()}
+
+// ---------------------------------------------------------------- keeping up to date
+async function loadContacts(){try{S.contacts=await api('/api/contacts');if(S.tab==='nodes'){list();if(S.node)node()}else if(S.chat&&S.msgs.length)chat($('title').textContent)}catch(e){}}
+async function loadHeard(){try{S.heard=await api('/api/heard');if(S.tab==='radio')radio()}catch(e){}}
+let timer,misses=0,lastTrace='',polling=false,round=0;
+async function poll(){
+  clearTimeout(timer);if(polling)return;polling=true;
+  try{
+    const s=S.state=await api('/api/state');misses=0;
+    $('name').textContent=s.name;$('info').className='';
+    $('info').textContent=`${s.battery} %${s.app?' · app connected':''} · ${s.radio.freq} MHz SF${s.radio.sf}`;
+    if(!s.clock&&!S.set){S.set=true;api('/api/do',{do:'clock',time:Math.floor(Date.now()/1e3)}).catch(()=>{})}
+    tabs();if(S.tab==='chats')list();
+    if(S.chat&&S.rev!==s.rev)await loadChat();
+    const t=JSON.stringify(s.trace);if(t!==lastTrace){lastTrace=t;if(S.tab==='nodes'&&S.node)node()}
+    if(S.tab==='radio')await loadHeard();
+    if(++round%24===0)await loadContacts();
+  }catch(e){if(e!==0&&++misses>1){$('info').className='bad';$('info').textContent='no connection'}}
+  polling=false;if($('login').hidden)timer=setTimeout(poll,document.hidden?15000:2500)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.state&&$('login').hidden)poll()});
+async function start(){
+  try{S.state=await api('/api/state')}catch(e){if(e!==0){toast('The Cardputer does not answer');setTimeout(start,4000)}return}
+  $('login').hidden=true;$('app').hidden=$('head').hidden=false;tools();draw();await loadContacts();polling=false;poll()}
+start();
+</script>
+</body>
+</html>

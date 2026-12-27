@@ -3,6 +3,7 @@
 #include "globals.h"
 
 #include <Wire.h>
+#include <algorithm>
 #include <driver/i2s.h> // because i2s_std.h not exists for some reason
 
 void CardputerSpeaker::initI2C() {
@@ -84,7 +85,10 @@ void CardputerSpeaker::playTone(int32_t frequency_hz, uint32_t duration_ms, floa
         (int)(remaining_samples < AUDIO_BUFFER_SIZE ? remaining_samples : AUDIO_BUFFER_SIZE);
 
     for (int i = 0; i < samples_in_chunk; ++i) {
-      audio_buffer[i] = static_cast<int16_t>(sin(current_phase) * target_amplitude);
+      // 3 ms up and down, a hard edge would click
+      uint64_t from_edge = std::min<uint64_t>(samples_played + i, total_samples_to_play - 1 - samples_played - i);
+      float edge = from_edge < 48 ? from_edge / 48.0f : 1.0f;
+      audio_buffer[i] = static_cast<int16_t>(sin(current_phase) * target_amplitude * edge);
 
       current_phase += phase_increment;
       if (current_phase >= 2.0 * M_PI) {
@@ -113,18 +117,18 @@ void CardputerSpeaker::sleep() {
 }
 
 void CardputerSpeaker::queueTone(int32_t frequency_hz, uint32_t duration_ms, float volume) {
+  if (queued == QUEUE) return;
   begin();
-  queue_tone.frequency_hz = frequency_hz;
-  queue_tone.duration_ms = duration_ms;
-  queue_tone.volume = volume;
-  queue_tone.done = false;
+  queue[queued].frequency_hz = frequency_hz;
+  queue[queued].duration_ms = duration_ms;
+  queue[queued].volume = volume;
+  queued++;
 }
 
 void CardputerSpeaker::processQueue() {
-  if (!queue_tone.done) {
-    if (millis() > busy_time) {
-      queue_tone.done = true;
-      playTone(queue_tone.frequency_hz, queue_tone.duration_ms, queue_tone.volume);
-    }
-  }
+  if (!queued || (int32_t)(millis() - busy_time) < 0) return;
+  queue_tone_t t = queue[0];
+  for (int i = 1; i < queued; i++) queue[i - 1] = queue[i];
+  queued--;
+  playTone(t.frequency_hz, t.duration_ms, t.volume);
 }

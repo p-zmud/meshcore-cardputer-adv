@@ -1,18 +1,7 @@
 #include "CardputerDataStore.h"
 
-#include "globals.h"
-
-static void buf_to_hex_fast(const unsigned char *src, size_t src_len, char *dst) {
-  static const char hex_digits[] = "0123456789abcdef";
-
-  for (size_t i = 0; i < src_len; i++) {
-    dst[i * 2] = hex_digits[(src[i] >> 4) & 0x0F]; // High nibble
-    dst[i * 2 + 1] = hex_digits[src[i] & 0x0F];    // Low nibble
-  }
-  dst[src_len * 2] = '\0';
-}
-
 void CardputerDataStore::begin() {
+  DataStore::begin();
   _fs->mkdir(CUSTOM_DATA_DIR);
   _fs->mkdir(HISTORY_DIR);
   _fs->mkdir(HISTORY_DIR_CHANNEL);
@@ -48,105 +37,108 @@ void CardputerDataStore::saveCustomPrefs(const CustomNodePrefs &prefs) {
   file.close();
 }
 
-void CardputerDataStore::storeMessage(const uint8_t pkey[PUB_KEY_SIZE], const char *text, bool is_sent,
-                                      bool is_channel) {
-#if USE_SD_CARD
-  char path[128];
-  char msg_copy[MAX_MESSAGE_LENGTH + 1] = { 0 };
-  char pkey_hex[PUB_KEY_SIZE * 2 + 1];
-  uint8_t key_len = is_channel ? (PUB_KEY_SIZE / 2) : PUB_KEY_SIZE;
-
-  buf_to_hex_fast(pkey, key_len, pkey_hex);
-
-  int msg_len;
-  for (msg_len = 0; text[msg_len] != '\0' && msg_len < MAX_MESSAGE_LENGTH; msg_len++) {
-    if (text[msg_len] == '\n' || text[msg_len] == '\r') {
-      msg_copy[msg_len] = ' '; // Swap newline with space
-    } else {
-      msg_copy[msg_len] = text[msg_len];
-    }
+bool CardputerDataStore::loadUiPrefs(UiPrefs &u) {
+  static const char NEW[] = UI_PREFS_FILE ".new"; // power went off while saving
+  if (!_fs->exists(UI_PREFS_FILE) && !(_fs->exists(NEW) && _fs->rename(NEW, UI_PREFS_FILE))) return false;
+  File f = _fs->open(UI_PREFS_FILE, FILE_READ);
+  if (!f) return false;
+  char line[64];
+  size_t n = 0;
+  bool more = true;
+  while (more) {
+    int c = f.read();
+    more = c >= 0;
+    if (more && c != '\n') { if (c != '\r' && n < sizeof line - 1) line[n++] = c; continue; }
+    line[n] = 0;
+    n = 0;
+    char *v = strchr(line, '=');
+    if (!v) continue;
+    *v++ = 0;
+    int i = atoi(v);
+    if (!strcmp(line, "brightness")) u.brightness = constrain(i, 1, 10);
+    else if (!strcmp(line, "volume")) u.volume = constrain(i, 0, 10);
+    else if (!strcmp(line, "screen_off")) u.screenOff = constrain(i, 0, 3600);
+    else if (!strcmp(line, "light")) u.light = i;
+    else if (!strcmp(line, "wake")) u.wake = i;
+    else if (!strcmp(line, "clicks")) u.clicks = i;
+    else if (!strcmp(line, "hotspot")) u.hotspot = i;
+    else if (!strcmp(line, "apps")) u.apps = i;
+    else if (!strcmp(line, "hotspot_key") && strlen(v) >= 8) text::copy(u.hotspotKey, sizeof u.hotspotKey, v);
+    else if (!strcmp(line, "mute") && u.mutedCount < UiPrefs::MUTED && text::unhex(u.muted[u.mutedCount], 16, v) == 16) u.mutedCount++;
   }
-
-  msg_copy[msg_len] = '\0';
-
-  snprintf(path, sizeof(path), "%s/%s", is_channel ? HISTORY_DIR_CHANNEL : HISTORY_DIR_DIRECT, pkey_hex);
-
-  File file = _fs->open(path, FILE_APPEND, true);
-
-  if (!file) {
-    return;
-  }
-
-  file.print(is_sent ? ">> " : "<< ");
-  file.println(msg_copy);
-  file.close();
-#endif
+  f.close();
+  return true;
 }
 
-static void push_history_line(ChatHistory &history, char *buf) {
-  int len = strlen(buf);
-
-  if (len < 4 || (buf[0] != '>' && buf[0] != '<') || buf[0] != buf[1]) {
-    return;
+void CardputerDataStore::saveUiPrefs(const UiPrefs &u) {
+  static const char NEW[] = UI_PREFS_FILE ".new"; // complete before it replaces the old one
+  File f = _fs->open(NEW, FILE_WRITE);
+  if (!f) return;
+  f.printf("brightness=%u\nvolume=%u\nscreen_off=%u\nlight=%u\nwake=%u\nclicks=%u\nhotspot=%u\napps=%u\nhotspot_key=%s\n", u.brightness, u.volume, u.screenOff, u.light, u.wake, u.clicks, u.hotspot, u.apps, u.hotspotKey);
+  for (int i = 0; i < u.mutedCount; i++) {
+    char h[33];
+    text::hex(h, u.muted[i], 16);
+    f.printf("mute=%s\n", h);
   }
-
-  HistoryMessage *msg = history.push_ref();
-  msg->out = buf[0] == '>';
-
-  strncpy(msg->text, buf + 3, sizeof(msg->text));
-  msg->text[sizeof(msg->text) - 1] = '\0';
+  bool ok = !f.getWriteError();
+  f.close();
+  if (!ok) return;
+  _fs->remove(UI_PREFS_FILE);
+  _fs->rename(NEW, UI_PREFS_FILE);
 }
 
-void CardputerDataStore::loadMessages(const uint8_t pkey[PUB_KEY_SIZE], bool is_channel,
-                                      ChatHistory &history) {
-  history.clear();
+void CardputerDataStore::closeRead() {
+  if (_rdPath[0]) _rd.close();
+  _rdPath[0] = 0;
+}
 
-#if USE_SD_CARD
-  char path[128];
-  char pkey_hex[PUB_KEY_SIZE * 2 + 1];
-  char line_buf[256] = { 0 };
-  uint8_t file_read_buf[1024];
+int32_t CardputerDataStore::size(const char *path) {
+  if (!strcmp(path, _rdPath)) return _rd.size();
+  if (!_fs->exists(path)) return -1;
+  File f = _fs->open(path, FILE_READ);
+  if (!f) return -1;
+  int32_t n = f.size();
+  f.close();
+  return n;
+}
 
-  uint8_t key_len = is_channel ? (PUB_KEY_SIZE / 2) : PUB_KEY_SIZE;
-
-  buf_to_hex_fast(pkey, key_len, pkey_hex);
-
-  snprintf(path, sizeof(path), "%s/%s", is_channel ? HISTORY_DIR_CHANNEL : HISTORY_DIR_DIRECT, pkey_hex);
-
-  if (!_fs->exists(path)) {
-    return;
+int CardputerDataStore::read(const char *path, uint32_t at, void *dst, size_t n) {
+  if (strcmp(path, _rdPath)) {
+    closeRead();
+    _rd = _fs->open(path, FILE_READ);
+    if (!_rd) return -1;
+    text::copy(_rdPath, sizeof _rdPath, path);
   }
+  if (_rd.position() != at && !_rd.seek(at)) return -1;
+  return _rd.read((uint8_t *)dst, n);
+}
 
-  File file = _fs->open(path, FILE_READ, false);
+bool CardputerDataStore::append(const char *path, const void *src, size_t n) {
+  closeRead();
+  File f = _fs->open(path, FILE_APPEND, true);
+  if (!f) return false;
+  bool ok = f.write((const uint8_t *)src, n) == n;
+  f.close();
+  return ok;
+}
 
-  if (!file) {
-    return;
+bool CardputerDataStore::remove(const char *path) {
+  closeRead();
+  return _fs->remove(path);
+}
+
+void CardputerDataStore::list(const char *dir, void (*each)(void *, const char *name), void *arg) {
+  File d = _fs->open(dir);
+  if (!d) return;
+  while (true) {
+    File f = d.openNextFile();
+    if (!f) break;
+    char name[112];
+    text::copy(name, sizeof name, f.name());
+    bool folder = f.isDirectory();
+    f.close();
+    if (!folder) each(arg, name);
   }
-
-  size_t line_idx = 0;
-
-  while (file.available()) {
-    int bytesRead = file.read(file_read_buf, sizeof(file_read_buf));
-
-    for (int b = 0; b < bytesRead; b++) {
-      char c = (char)file_read_buf[b];
-
-      if (c == '\n' || line_idx >= sizeof(line_buf) - 1) {
-        line_buf[line_idx] = '\0';
-        line_idx = 0;
-        push_history_line(history, line_buf);
-      } else if (c != '\r') {
-        line_buf[line_idx++] = c;
-      }
-    }
-  }
-
-  // Handle any remaining text if the file didn't end with a trailing LF
-  if (line_idx > 0) {
-    line_buf[line_idx] = '\0';
-    push_history_line(history, line_buf);
-  }
-
-  file.close();
-#endif
+  d.close();
+  closeRead();
 }

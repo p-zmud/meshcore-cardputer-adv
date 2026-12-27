@@ -1,0 +1,198 @@
+// Presses keys like a person and checks what the app and the web page do. Made-up data only.
+#include "demo.h"
+#include "web/Api.h"
+
+static int bad = 0, done = 0;
+#define CHECK(x) do { done++; if (!(x)) { bad++; printf("FAILED %s:%d  %s\n", __FILE__, __LINE__, #x); } } while (0)
+static void same(const std::string &got, const std::string &want, int line) { done++; if (got != want) { bad++; printf("FAILED line %d: got '%s', want '%s'\n", line, got.c_str(), want.c_str()); } }
+#define SAME(a, b) same(a, b, __LINE__)
+
+using Page = Probe::Page;
+using Set = Probe::Set;
+
+struct World {
+  Fake f;
+  App app{ f };
+  Probe p{ app };
+  Hands h{ app };
+  World(bool data = true) { app.begin(); if (data) demo::fill(f); app.tick(); }
+  bool did(const std::string &what) { for (auto &l : f.log) if (l == what) return true; return false; }
+};
+
+static void testChat() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
+  const uint8_t *marta = f.list[2].key, *hill = f.list[0].key;
+  h.enter(); CHECK(p.page() == Page::Chat);
+  CHECK(!f.store.find(true, f.chans[0].secret)->unread); // opening it reads it
+  h.type("zażółć"); h.back(); h.type("ć!"); SAME(p.box(), "zażółć!"); h.enter();
+  CHECK(w->did("channel zażółć!")); SAME(p.box(), "");
+  h.type("   "); h.enter(); SAME(p.box(), ""); CHECK(!w->did("channel    "));
+  h.type("a draft"); h.esc(); CHECK(p.page() == Page::Chats); h.enter(); SAME(p.box(), "a draft"); // it waits
+  w->app.openChat(false, marta); SAME(p.box(), "");                                               // but not in another conversation
+  h.type("hello"); h.enter(); CHECK(w->did("direct hello"));
+  CHECK(p.menu("Stop sending") && w->did("cancel"));
+  h.up(2); int s = p.selected(); CHECK(s >= 0);
+  { std::string t = f.store.msg(s).text; f.store.add(false, marta, demo::in(f, "new one", 1, -90, 20), true); w->app.changed(); w->app.tick(); CHECK(p.selected() >= 0 && t == f.store.msg(p.selected()).text); } // the choice stays on its message
+  h.esc(); h.esc();
+  w->app.openChat(false, hill); h.type("x"); h.enter(); CHECK(!w->did("direct x")); SAME(p.box(), "x"); // repeaters do not read messages
+  // limits: the name goes with every channel message
+  w->app.openChat(true, f.chans[0].secret); h.back(200); for (int i = 0; i < 200; i++) h.type("a"); CHECK(strlen(p.box()) == 160 - strlen("Cardputer") - 2);
+  // answers in a channel call the person
+  h.back(200); for (int i = 0; i < 40 && p.page() == Page::Chat; i++) { h.up(); if (p.selected() >= 0 && !f.store.msg(p.selected()).out) h.enter(); }
+  CHECK(p.page() == Page::Message && p.press("Reply")); SAME(p.box(), "@[Jonas mobile] ");
+  delete w;
+}
+
+static void testArrivals() {
+  auto *w = new World; auto &f = w->f; auto &p = w->p;
+  w->app.messageArrived(false, f.list[2].key, "Marta", "Hi", false); SAME(p.toast(), "Marta: Hi");
+  f.t += 6000; w->app.tick(); SAME(p.toast(), "");
+  w->app.openChat(false, f.list[2].key); CHECK(w->app.showsChat(false, f.list[2].key));
+  w->app.messageArrived(false, f.list[2].key, "Marta", "Hi", false); SAME(p.toast(), ""); // already on screen
+  delete w;
+}
+
+static void testNodes() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
+  h.tab(); h.type("hilltop"); h.enter(); CHECK(p.page() == Page::Node && p.press("Ping") && w->did("trace"));
+  CHECK(p.press("Star") && f.list[0].fav && p.press("Unstar") && !f.list[0].fav);
+  CHECK(p.press("Forget route") && w->did("forget route"));
+  CHECK(p.press("Delete") && p.page() == Page::Confirm); h.esc(); CHECK(p.page() == Page::Node && !w->did("remove Hilltop North"));
+  CHECK(p.press("Delete")); h.enter(); CHECK(w->did("remove Hilltop North") && p.page() == Page::Nodes);
+  w->h.esc(); h.tab(); h.tab(); CHECK(p.depth() == 0);
+  delete w;
+  w = new World(false); w->h.tab(); w->h.enter(); w->h.up(); w->h.down(); CHECK(w->p.page() == Page::Nodes); // nothing there to open
+  delete w;
+}
+
+static void testChannels() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
+  CHECK(p.menu("Add a channel")); h.type("#test"); h.enter(); CHECK(p.page() == Page::Chat && w->did("add channel #test"));
+  CHECK(p.menu("Mute this channel") && f.muted(f.chans[3].secret));
+  CHECK(p.menu("Remove this channel") && p.page() == Page::Confirm); h.enter(); CHECK(w->did("remove channel") && p.page() == Page::Chats);
+  CHECK(p.menu("Add a channel")); h.type("Club"); h.enter(); h.type("12ab"); h.enter(); CHECK(p.page() == Page::Edit); // too short a key
+  h.back(4); h.type("00112233445566778899aabbccddeeff"); h.enter(); CHECK(p.page() == Page::Chat && f.chans[3].secret[1] == 0x11);
+  delete w;
+}
+
+static void testSettings() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
+  CHECK(p.openSettings()); p.setting(Set::Name); h.enter(); h.back(40); h.enter(); CHECK(p.page() == Page::Edit); // nobody without a name
+  h.type("Base"); h.enter(); h.esc(); SAME(f.set.name, "Base"); CHECK(w->did("save"));
+  p.openSettings(); p.setting(Set::Freq); h.enter(); h.back(9); h.type("433"); h.enter(); CHECK(p.page() == Page::Edit && f.set.freq > 860); // the radio is not built for it
+  h.esc(); h.esc();
+  // connection: Wi-Fi only with a network, and a question about the restart at the end
+  p.openSettings(); p.setting(Set::Link); h.right(); CHECK(f.set.link == Link::Hotspot); h.left(); CHECK(f.set.link == Link::Bluetooth);
+  p.setting(Set::WebKey); h.enter(); h.back(20); h.type("short"); h.enter(); CHECK(p.page() == Page::Edit); h.type("-but-ok"); h.enter(); SAME(f.set.webKey, "short-but-ok");
+  p.setting(Set::Ssid); h.enter(); h.type("Home"); h.enter(); p.setting(Set::Link); h.right(); CHECK(f.set.link == Link::WiFi);
+  CHECK(!f.set.apps); p.setting(Set::Apps); h.right(); CHECK(f.set.apps && p.toast()[0]); h.right(); CHECK(!f.set.apps);
+  h.esc(); CHECK(p.page() == Page::Confirm && !w->did("restart")); h.esc(); CHECK(p.page() == Page::Chats && !w->did("restart"));
+  p.openSettings(); h.esc(); CHECK(p.page() == Page::Chats); // asked once
+  p.openSettings(); p.setting(Set::Link); h.right(); h.esc(); h.enter(); CHECK(w->did("restart"));
+  delete w;
+}
+
+static void testWebPage() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
+  CHECK(p.menu("Open on a phone or computer") && p.page() == Page::Confirm); h.esc(); CHECK(!w->did("restart") && f.set.link == Link::Bluetooth);
+  p.menu("Open on a phone or computer"); h.enter(); CHECK(w->did("restart") && f.set.link == Link::Hotspot);
+  f.stat.link = Link::Hotspot; strcpy(f.stat.hotspot, "a;b\"c"); strcpy(f.set.webKey, "x\\y:z,12"); strcpy(f.stat.address, "192.168.4.1");
+  p.menu("Open on a phone or computer"); SAME(p.qr(), "WIFI:T:WPA;S:a\\;b\\\"c;P:x\\\\y\\:z\\,12;;"); h.esc();
+  f.stat.link = Link::WiFi; p.menu("Open on a phone or computer"); SAME(p.qr(), "http://192.168.4.1/"); h.esc();
+  f.stat.address[0] = 0; p.menu("Open on a phone or computer"); CHECK(p.page() != Page::Qr);
+  delete w;
+}
+
+/** Any keys in any order: nothing may break. */
+static void testMonkey() {
+  auto *w = new World; uint32_t r = 12345;
+  const char *T[] = { "a", "ż", " ", "#", "1", "👍", ".", "/" };
+  static const int K[] = { Keyboard::KEY_ESC, Keyboard::KEY_TAB, Keyboard::KEY_RETURN, Keyboard::KEY_RETURN, Keyboard::KEY_BACKSPACE, Keyboard::ARROW_UP, Keyboard::ARROW_DOWN, Keyboard::ARROW_LEFT, Keyboard::ARROW_RIGHT, Keyboard::KEY_Y, Keyboard::KEY_N };
+  for (int i = 0; i < 60000; i++) {
+    r = r * 1103515245 + 12345; uint32_t x = r >> 16;
+    if (x % 9 == 0) w->h.opt();
+    else if (x % 5 == 0) w->h.type(T[x / 5 % 8]);
+    else w->h.key(K[x / 7 % 11], x % 11 == 0, x % 13 == 0);
+    if (x % 97 == 0) w->f.store.add(x & 1, x & 1 ? w->f.chans[x / 97 % 3].secret : w->f.list.empty() ? w->f.stat.key : w->f.list[x / 97 % w->f.list.size()].key, demo::in(w->f, "Ola: ping", 1, -90, 20, { 0x33, 0xC6 }), false);
+    if (x % 101 == 0) w->f.t += 40000;
+    if (w->f.log.size() > 1000) w->f.log.clear();
+  }
+  CHECK(w->p.depth() >= 0 && w->p.depth() < 8 && w->p.tab() < 5);
+  delete w;
+}
+
+// ------------------------------------------------------------------ web
+struct Out : web::Sink { std::string s; int left = 1 << 30; bool send(const char *d, size_t n) override { s.append(d, n); return --left > 0; } };
+
+/** Enough of a parser to notice broken JSON. */
+static const char *skip(const char *p) {
+  auto ws = [&] { while (*p == ' ') p++; };
+  ws();
+  if (*p == '"') { for (p++; *p && *p != '"'; p++) { if ((uint8_t)*p < 32) return nullptr; if (*p == '\\' && !*++p) return nullptr; } return *p ? p + 1 : nullptr; }
+  if (*p == '{' || *p == '[') {
+    char end = *p == '{' ? '}' : ']'; p++; ws(); if (*p == end) return p + 1;
+    while (true) {
+      if (end == '}') { ws(); if (*p != '"' || !(p = skip(p)) || *p++ != ':') return nullptr; }
+      if (!(p = skip(p))) return nullptr;
+      ws(); if (*p == end) return p + 1; if (*p++ != ',') return nullptr;
+    }
+  }
+  if (!strncmp(p, "null", 4)) return p + 4;
+  char *e; strtod(p, &e); return e == p ? nullptr : e;
+}
+static bool json(const std::string &s) { const char *e = skip(s.c_str()); return e && !*e; }
+static std::string get(web::Api &a, const char *path, const std::string &q = "") { Out o; CHECK(a.get(path, q.c_str(), o)); CHECK(json(o.s)); return o.s; }
+static std::string value(const std::string &s, const std::string &key, size_t from = 0) { size_t p = s.find("\"" + key + "\":\"", from); if (p == std::string::npos) return ""; p += key.size() + 4; return s.substr(p, s.find('"', p) - p); }
+
+static void testWeb() {
+  auto *w = new World; auto &f = w->f; web::Api api(f);
+  char b[24];
+  CHECK(web::param("a=1&text=a%20b%2Bc+d&z=", "text", b, sizeof b)); SAME(b, "a b+c d");
+  CHECK(web::param("a=1&z=", "z", b, sizeof b) && !b[0]);
+  CHECK(!web::param("a=1", "text", b, sizeof b) && !web::param("text=%4", "text", b, sizeof b) && !web::param("text=%00x", "text", b, sizeof b) && !web::param("text=1234", "text", b, 4) && !web::param("mytext=1", "text", b, sizeof b));
+
+  text::copy(f.list[5].name, 33, "\"<script>\\\n\xC5"); // names come from strangers
+  std::string s = get(api, "/api/state");
+  CHECK(s.find("<script>") == std::string::npos && s.find("k7mw") == std::string::npos);
+  std::string secret = "0102000000000000"; // of #hiking
+  for (const char *path : { "/api/state", "/api/contacts", "/api/heard", "/api/settings" }) { s = get(api, path); CHECK(s.find(secret) == std::string::npos && s.find("k7mw") == std::string::npos && s.find("<") == std::string::npos); }
+  { Out o; CHECK(!api.get("/api/other", "", o) && o.s.empty()); }
+  { Out o; o.left = 1; api.get("/api/contacts", "", o); CHECK(o.s.size() < 3000); } // the browser went away
+
+  s = get(api, "/api/state"); size_t at = s.find("\"chats\":");
+  std::string id = value(s, "id", at), marta;
+  { char h[65]; text::hex(h, f.list[2].key, 32); marta = h; }
+  CHECK(id.substr(0, 3) == "c0-");
+  s = get(api, "/api/chat", "id=" + id); CHECK(s.find("loud and clear") != std::string::npos && s.find("\"via\":[\"33C6\",\"A107\",\"5C01\"]") != std::string::npos);
+  SAME(get(api, "/api/chat", "id=c0-00000000"), "{\"gone\":1}"); SAME(get(api, "/api/chat", "id=c99-1"), "{\"gone\":1}"); SAME(get(api, "/api/chat", ""), "{\"gone\":1}");
+  auto act = [&](const std::string &form) { const char *e = api.act(form.c_str()); return std::string(e ? e : ""); };
+  SAME(act("do=send&id=" + id + "&text=Za%C5%BC%C3%B3%C5%82%C4%87"), ""); CHECK(w->did("channel Zażółć"));
+  CHECK(act("do=send&id=" + id + "&text=" + std::string(150, 'a')) != "" && act("do=send&id=" + id + "&text=%0A") != "" && act("do=send&id=" + id + "&text=+") != "" && act("do=send&id=" + id + "&text=%C5") != "");
+  SAME(act("do=send&id=" + marta + "&text=" + std::string(160, 'b')), ""); CHECK(act("do=send&id=" + marta + "&text=" + std::string(161, 'b')) != "");
+  s = get(api, "/api/chat", "id=" + marta); CHECK(s.find("\"try\":2,\"of\":6") != std::string::npos);
+  { char h[65]; text::hex(h, f.list[0].key, 32); CHECK(act(std::string("do=send&text=x&id=") + h) != ""); SAME(act(std::string("do=ping&id=") + h), ""); CHECK(f.tr.state == 1); get(api, "/api/state"); }
+  f.store.add(true, f.chans[0].secret, demo::in(f, "Ola: x", 1, -90, 20), false); CHECK(f.store.find(true, f.chans[0].secret)->unread); SAME(act("do=read&id=" + id), ""); CHECK(!f.store.find(true, f.chans[0].secret)->unread);
+  SAME(act("do=mute&on=1&id=" + id), ""); CHECK(f.muted(f.chans[0].secret));
+  // another channel in the same place is not the one the page means
+  f.chans[0].secret[0] ^= 1; CHECK(act("do=send&text=secret&id=" + id) != "" && !w->did("channel secret")); f.chans[0].secret[0] ^= 1;
+  SAME(act("do=add&name=%23web"), ""); CHECK(act("do=add&name=%23web") != "" && act("do=add&name=") != "" && act("do=add&name=x&secret=12") != "");
+  CHECK(act("") != "" && act("do=what") != "" && act("do=clock&time=5") != ""); SAME(act("do=clock&time=1798380300"), "");
+
+  // settings: all or nothing
+  SAME(act("do=settings&name=Roof&sf=9&light=1"), ""); SAME(f.set.name, "Roof"); CHECK(f.set.sf == 9 && f.set.light && f.set.cr == 8);
+  for (const char *x : { "name=", "name=+", "sf=4", "sf=", "sf=nan", "sf=8x", "freq=433", "bw=77", "password=short", "webkey=short", "webkey=has+a+space", "link=1", "link=7", "name=a&power=30", "tz=99", "name=%C5" }) CHECK(act(std::string("do=settings&") + x) != "");
+  SAME(f.set.name, "Roof"); CHECK(f.set.link == Link::Bluetooth);
+  SAME(act("do=settings&ssid=Home&password=longenough&link=1"), ""); CHECK(f.set.link == Link::WiFi && get(api, "/api/settings").find("longenough") == std::string::npos);
+  delete w;
+
+  web::Guard g; uint8_t r[16] = { 1, 2, 3 }; CHECK(!g.knows("") && !g.knows("x")); g.begin(r);
+  CHECK(!g.login("wrong", "right", 0) && !g.login("", "right", 0) && !g.login("rightx", "right", 0) && !g.login("", "", 0) && g.login("right", "right", 0) && g.knows(g.cookie()) && !g.knows("01"));
+  for (int i = 0; i < 5; i++) CHECK(!g.login("no", "right", 1000)); CHECK(g.locked(1001) && !g.login("right", "right", 30000) && g.login("right", "right", 31001) && !g.locked(31002));
+  CHECK(web::Guard::hostOk("192.168.1.5", "192.168.1.5") && web::Guard::hostOk("192.168.1.5:80", "192.168.1.5") && web::Guard::hostOk("MeshCore.local", "") && !web::Guard::hostOk("evil.example", "192.168.1.5") && !web::Guard::hostOk("", "") && !web::Guard::hostOk("192.168.1.50", "192.168.1.5"));
+}
+
+int main() {
+  testChat(); testArrivals(); testNodes(); testChannels(); testSettings(); testWebPage(); testMonkey(); testWeb();
+  printf("app and web: %d checks, %d failed\n", done, bad);
+  return bad ? 1 : 0;
+}

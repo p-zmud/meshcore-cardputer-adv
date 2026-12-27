@@ -1,25 +1,32 @@
 #pragma once
 
-#include <DataStore.h>
+#include "core/chatstore.h"
 #include "globals.h"
-#include "RingBuffer.h"
 
-//** Custom node preferences, persisted to file */
+#include <DataStore.h>
+
+/** Custom node preferences, persisted to file. The layout is the one of the original firmware. */
 struct __attribute__((packed)) CustomNodePrefs {
   uint8_t power_save;
   float battery_correction;
 };
 
-struct HistoryMessage {
-  char text[MAX_MESSAGE_LENGTH];
-  bool out;
+/** What only this user interface needs. Kept as text, one "key=value" per line. */
+struct UiPrefs {
+  static constexpr int MUTED = 16;
+  uint8_t brightness = 7, volume = 5;
+  uint16_t screenOff = 30;
+  bool light = false, wake = true, clicks = true, hotspot = false, apps = false;
+  char hotspotKey[17] = { 0 };
+  uint8_t muted[MUTED][16];
+  uint8_t mutedCount = 0;
 };
 
-using ChatHistory = RingBuffer<HistoryMessage, CHAT_HISTORY_RINGBUF_SIZE>;
-
-class CardputerDataStore : public DataStore {
-private:
+class CardputerDataStore : public DataStore, public chat::Files {
   FILESYSTEM *_fs;
+  File _rd; // the file read last, reading goes in small pieces
+  char _rdPath[112] = { 0 };
+  void closeRead();
 
 public:
   CardputerDataStore(FILESYSTEM &fs, mesh::RTCClock &clock) : DataStore(fs, clock), _fs(&fs) {}
@@ -27,6 +34,13 @@ public:
   void begin();
   void loadCustomPrefs(CustomNodePrefs &prefs);
   void saveCustomPrefs(const CustomNodePrefs &prefs);
-  void storeMessage(const uint8_t pkey[PUB_KEY_SIZE], const char *text, bool is_sent, bool is_channel);
-  void loadMessages(const uint8_t pkey[PUB_KEY_SIZE], bool is_channel, ChatHistory &history);
+  bool loadUiPrefs(UiPrefs &u);
+  void saveUiPrefs(const UiPrefs &u);
+
+  // chat::Files
+  int32_t size(const char *path) override;
+  int read(const char *path, uint32_t at, void *dst, size_t n) override;
+  bool append(const char *path, const void *src, size_t n) override;
+  bool remove(const char *path) override;
+  void list(const char *dir, void (*each)(void *, const char *name), void *arg) override;
 };

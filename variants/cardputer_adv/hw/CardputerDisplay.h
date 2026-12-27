@@ -1,12 +1,5 @@
 #pragma once
-
-#if USE_SD_CARD
-  #include <SD.h>
-  #include "CardputerDataStore.h"
-#endif
-#include <LovyanGFX.hpp>
-#include <helpers/ui/DisplayDriver.h>
-
+#include "ui/Gfx.h"
 
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_ST7789 panel_instance_;
@@ -17,47 +10,17 @@ public:
   LGFX();
 };
 
-
-class CardputerDisplay : public DisplayDriver {
-private:
-  bool _isOn = false;
-  uint16_t _lastColor = 0;
-  int16_t _fontYAdvance = 1;
+/** The panel. Pictures are drawn on a canvas and pushed here whole. */
+class CardputerDisplay {
   LGFX LCD;
-
-  void updateFontYAdvance();
+  bool _on = false;
+  uint8_t _level = 7;
 
 public:
-  enum PaletteColor : uint16_t {
-    P_BLACK = TFT_BLACK,
-    P_WHITE = TFT_WHITE,
-    P_GREEN = TFT_GREEN,
-    P_BLUE = TFT_BLUE,
-    P_RED = TFT_RED,
-    P_ORANGE = TFT_ORANGE,
-    P_YELLOW = TFT_YELLOW,
-    P_GRAY = TFT_GRAY,
-  };
-
-  CardputerDisplay() : DisplayDriver(240, 135) {}
   bool begin();
-  void tryLoadUserFont();
-
-  bool isOn() override { return _isOn; };
-  void turnOn() override;
-  void turnOff() override;
-  void clear() override;
-  void startFrame(ColorVal bkg = UIColor::window_bkg) override;
-  void setTextSize(int sz) override;
-  void setColor(ColorVal c) override;
-  void setCursor(int x, int y) override;
-  void print(const char *str) override;
-  void fillRect(int x, int y, int w, int h) override;
-  void drawRect(int x, int y, int w, int h) override;
-  void drawXbm(int x, int y, const uint8_t *bits, int w, int h) override;
-  void endFrame() override;
-  uint16_t getTextWidth(const char *str) override;
-  int32_t getFontHeight() const;
-  int16_t getFontLineHeight() const;
-  void drawTextLeftAlignWithScroll(int x, int y, int available_width, const char *text);
+  bool isOn() const { return _on; }
+  void turnOn();
+  void turnOff();
+  void brightness(uint8_t level); // 1 to 10, 0: dimmed before going off
+  void push(gfx::Canvas &c) { c.pushSprite(&LCD, 0, 0); }
 };

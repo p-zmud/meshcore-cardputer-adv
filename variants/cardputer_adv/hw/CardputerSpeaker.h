@@ -9,14 +9,15 @@ private:
     int32_t frequency_hz = 0;
     uint32_t duration_ms = 0;
     float volume = 0;
-    bool done = true;
   };
+  static constexpr int QUEUE = 4;
 
   bool i2c_initialized = false;
   bool i2s_initialized = false;
 
   uint32_t busy_time = 0;
-  queue_tone_t queue_tone;
+  queue_tone_t queue[QUEUE];
+  int queued = 0;
 
   void initI2C();
   void initI2S();

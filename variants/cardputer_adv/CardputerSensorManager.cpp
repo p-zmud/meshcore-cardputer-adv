@@ -2,8 +2,7 @@
 
 void CardputerSensorManager::start_gps() {
   if (!gps_active) {
-    gps_standby(false);
-    delay(1000);
+    gps_standby(false); // the module needs about a second, loop() simply reads it when it talks
     gps_active = true;
   }
   _location->begin();
@@ -51,11 +50,11 @@ bool CardputerSensorManager::querySensors(uint8_t requester_permissions, Cayenne
 }
 
 void CardputerSensorManager::loop() {
-  static long next_gps_update = 0;
-  static long next_gps_force_shutdown = 0;
+  static uint32_t next_gps_update = 0;
+  static uint32_t next_gps_force_shutdown = 0;
 
   // periodically send standby command because standby has maximum of 18 hours
-  if (millis() > next_gps_force_shutdown) {
+  if ((int32_t)(millis() - next_gps_force_shutdown) >= 0) {
     if (!gps_active) {
       gps_standby(true);
     }
@@ -68,7 +67,7 @@ void CardputerSensorManager::loop() {
 
   _location->loop();
 
-  if (millis() > next_gps_update) {
+  if ((int32_t)(millis() - next_gps_update) >= 0) {
     if (_location->isValid()) {
       node_lat = ((double)_location->getLatitude()) / 1000000.;
       node_lon = ((double)_location->getLongitude()) / 1000000.;
