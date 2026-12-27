@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "emoji.h"
+
 namespace text {
 
 inline size_t charLen(const char *s) {
@@ -24,6 +26,16 @@ inline uint32_t codeAt(const char *s, size_t len) {
     case 4: return (b[0] & 0x07u) << 18 | (b[1] & 0x3Fu) << 12 | (b[2] & 0x3Fu) << 6 | (b[3] & 0x3Fu);
     default: return b[0] < 0x80 ? b[0] : 0xFFFD;
   }
+}
+
+/** Writes one character up to U+FFFF, returns its length. */
+inline size_t encode(char *dst, uint32_t u) {
+  if (u < 0x80) { dst[0] = (char)u; return 1; }
+  if (u < 0x800) { dst[0] = (char)(0xC0 | u >> 6); dst[1] = (char)(0x80 | (u & 0x3F)); return 2; }
+  dst[0] = (char)(0xE0 | u >> 12);
+  dst[1] = (char)(0x80 | (u >> 6 & 0x3F));
+  dst[2] = (char)(0x80 | (u & 0x3F));
+  return 3;
 }
 
 /** Copies whole UTF-8 characters only. Returns the number of bytes written. */
@@ -65,67 +77,64 @@ inline char plainLetter(uint32_t u) {
   return u >= 0x218 && u <= 0x21B ? "SsTt"[u - 0x218] : 0;
 }
 
-inline const char *emojiText(uint32_t u) {
-  if (u >= 0x1F600 && u <= 0x1F606) return u == 0x1F602 ? "xD" : ":D";
-  switch (u) {
-    case 0x1F923: return "xD";
-    case 0x1F607: case 0x1F60A: case 0x1F642: case 0x263A: case 0x1F917: return ":)";
-    case 0x1F609: return ";)";
-    case 0x1F60B: case 0x1F61B: case 0x1F61C: case 0x1F61D: return ":P";
-    case 0x1F60D: case 0x1F970: case 0x1F618: return ":*";
-    case 0x1F60E: return "B)";
-    case 0x1F622: case 0x1F62D: return ":'(";
-    case 0x1F61E: case 0x1F614: case 0x1F641: case 0x2639: return ":(";
-    case 0x1F62E: case 0x1F632: return ":o";
-    case 0x1F620: case 0x1F621: return ">:(";
-    case 0x1F914: return "hmm";
-    case 0x1F44D: return "(y)";
-    case 0x1F44E: return "(n)";
-    case 0x1F44B: return "(wave)";
-    case 0x1F64F: return "(thanks)";
-    case 0x2764: case 0x1F49A: case 0x1F499: case 0x1F49B: case 0x1F9E1: return "<3";
-    case 0x2705: case 0x2714: return "\xE2\x9C\x93";
-    case 0x274C: return "\xE2\x9C\x97";
-    case 0x2B50: return "\xE2\x98\x85";
-    default: return nullptr;
-  }
+/** Pictures travel through the drawing code as characters nobody uses, U+E800 and up. */
+constexpr uint32_t PICTURE = 0xE800;
+/** Which picture this character stands for, or -1. */
+inline int pictureAt(const char *s, size_t len) {
+  uint32_t u = len == 3 ? codeAt(s, 3) : 0;
+  return u >= PICTURE && u < PICTURE + emoji::COUNT ? (int)(u - PICTURE) : -1;
 }
 
-/** Turns any UTF-8 text into characters the fonts have: common emoji become emoticons, the rest a small box. */
+/** Signs and pictures that mean little when they cannot be shown. */
+inline bool ornament(uint32_t u) { return (u >= 0x2300 && u < 0x2400) || (u >= 0x2600 && u < 0x27C0) || (u >= 0x2B00 && u < 0x2C00) || (u >= 0x1F000 && u < 0x1FB00); }
+/** Changes the look of the character before it: colour of the skin, a frame around a digit, the flags of England and Scotland. */
+inline bool modifier(uint32_t u) { return (u >= 0xFE00 && u <= 0xFE0F) || u == 0x20E3 || u == 0x200B || (u >= 0x1F3FB && u <= 0x1F3FF) || (u >= 0xE0000 && u < 0xE0080); }
+
+/**
+ * Turns any UTF-8 text into what the screen can show: letters without accents the fonts lack, emoji as pictures. Emoji without
+ * a picture are left out, other unknown characters become a small box. Text that went through here comes out the same again.
+ */
 inline void drawable(char *dst, size_t size, const char *src) {
   size_t o = 0;
-  bool box = false;
+  bool box = false, skipped = false, joined = false;
   if (!size) return;
   while (*src) {
     size_t l = charLen(src);
     uint32_t u = codeAt(src, l);
-    const char *put = nullptr;
-    char one[5] = { 0 };
-    if (inFont(u)) {
-      memcpy(one, src, l);
-      put = one;
-      box = false;
-    } else if ((one[0] = plainLetter(u))) {
-      put = one;
-      box = false;
-    } else if (u == '\n' || u == '\r' || u == '\t') {
-      put = " ";
-      box = false;
-    } else if (u == 0xFE0F || u == 0x200D || u == 0x200B || (u >= 0x1F3FB && u <= 0x1F3FF)) {
-      put = nullptr; // joins or colours the emoji before it
-    } else if ((put = emojiText(u))) {
-      box = false;
-    } else if (!box) {
-      put = "\xE2\x96\xA1";
-      box = true; // one box for a whole run
+    char put[5] = { 0 };
+    if (u == 0x200D) { joined = true; src += l; continue; } // a profession, a family...: the first picture says enough
+    if (modifier(u)) { src += l; continue; }
+    if (joined) { joined = false; src += l; continue; }
+    if (u >= 0x1F1E6 && u <= 0x1F1FF) { // half of a flag
+      size_t l2 = charLen(src + l);
+      uint32_t v = src[l] ? codeAt(src + l, l2) : 0;
+      int p = v >= 0x1F1E6 && v <= 0x1F1FF ? emoji::find(0x200000 | (u - 0x1F1E6) << 5 | (v - 0x1F1E6)) : -1;
+      if (p >= 0) { l += l2; u = PICTURE + p; }
+      else u = 'A' + (u - 0x1F1E6);
+    } else if (u == '\n' || u == '\r' || u == '\t') u = ' ';
+    else if (u == 0x2714) u = 0x2713;
+    else if (!inFont(u) && !plainLetter(u)) {
+      int p = emoji::find(u);
+      if (p >= 0) u = PICTURE + p;
+    }
+    if (char c = u > 0xFF ? plainLetter(u) : 0) u = c;
+    if (inFont(u) || (u >= PICTURE && u < PICTURE + emoji::COUNT)) box = false;
+    else if (ornament(u)) { skipped = true; src += l; continue; }
+    else { // one box for a whole run
+      src += l;
+      if (box) continue;
+      box = true;
+      l = 0;
+      u = 0x25A1;
     }
     src += l;
-    if (!put) continue;
-    size_t n = strlen(put);
+    size_t n = encode(put, u);
     if (o + n >= size) break;
     memcpy(dst + o, put, n);
     o += n;
   }
+  dst[o] = 0;
+  if (skipped && strspn(dst, " ") == o && size > 3) o = encode(dst, 0x25A1); // nothing else was in it
   dst[o] = 0;
 }
 

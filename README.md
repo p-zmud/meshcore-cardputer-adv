@@ -26,6 +26,7 @@ It is a fork of [MultiMote/meshcore-cardputer-adv](https://github.com/MultiMote/
 | Phone | Bluetooth or Wi-Fi | Also its **own hotspot** and a **web page** |
 | Settings | Several need the phone | All on the device: country, brightness, light colours, volume, screen time |
 | No SD card or cap | Stops until you restart it | Says what to do and goes on when it is there |
+| Emoji | An empty square | Small colour pictures in chats and names |
 | Clock | A wrong date stays, even the phone cannot turn it back | Corrected by the stations around you: three that agree are enough. GPS, phone and web page set it too |
 
 ## Using it
@@ -45,7 +46,7 @@ It is a fork of [MultiMote/meshcore-cardputer-adv](https://github.com/MultiMote/
 
 Marks next to a sent message: `✓` delivered, `✗` not delivered, `↑3` three stations passed it on.
 
-The screen has the letters of Western Europe. Others with accents are drawn without them (ż as z) and other alphabets as a small box, but messages are sent, stored and shown on the web page as they are.
+The screen has the letters of Western Europe and 600 emoji in colour, with 35 flags among them. Other letters with accents are drawn without them (ż as z), other alphabets as a small box, and rare emoji are left out. Messages are sent, stored and shown on the web page as they are.
 
 For other alphabets put a layout file on the card: ready ones are in [keyboard_layouts](keyboard_layouts), and MultiMote has a [layout editor](https://github.com/MultiMote/cardputer-adv-layout-editor).
 
@@ -88,7 +89,7 @@ pio run -e cardputer_adv_companion_radio_ble                  # build
 pio run -e cardputer_adv_companion_radio_ble -t upload        # build and flash
 ```
 
-The program needs almost 2 MB. With a launcher, give it a partition of at least 2 MB.
+The program needs 2 MB. With a launcher, give it a partition of at least 2.25 MB.
 
 Tests run on macOS or Linux after one build, with the SDL2 headers installed. They check the logic, press keys in every screen and draw all of them with made-up data:
 
@@ -123,4 +124,4 @@ out/web_server 8080           # the web page with made-up data, password k7mw-2x
 - [MeshCore](https://github.com/meshcore-dev/MeshCore) and its contributors
 - [LovyanGFX](https://github.com/lovyan03/LovyanGFX) for drawing
 
-The code is under the [MIT licence](LICENSE), like the original. The letters on the screen come from the [ThingPulse OLED library](https://github.com/ThingPulse/esp8266-oled-ssd1306) ([licence](variants/cardputer_adv/ui/LICENSE-ThingPulse)), the arrows and ticks from DejaVu Sans ([licence](variants/cardputer_adv/ui/LICENSE-DejaVu)).
+The code is under the [MIT licence](LICENSE), like the original. The letters on the screen come from the [ThingPulse OLED library](https://github.com/ThingPulse/esp8266-oled-ssd1306) ([licence](variants/cardputer_adv/ui/LICENSE-ThingPulse)), the arrows and ticks from DejaVu Sans ([licence](variants/cardputer_adv/ui/LICENSE-DejaVu)), the emoji from [Twemoji](https://github.com/jdecked/twemoji) by Twitter and other contributors, CC-BY 4.0, scaled down ([licence](variants/cardputer_adv/ui/LICENSE-Twemoji)).

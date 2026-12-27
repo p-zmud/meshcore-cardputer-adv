@@ -22,5 +22,6 @@ public:
   void turnOn();
   void turnOff();
   void brightness(uint8_t level); // 1 to 10, 0: dimmed before going off
-  void push(gfx::Canvas &c) { c.pushSprite(&LCD, 0, 0); }
+  void push(gfx::Canvas &c);
+  uint32_t pushTime = 0; // of the last picture, in microseconds
 };

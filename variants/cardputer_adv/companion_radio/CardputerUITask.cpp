@@ -135,17 +135,19 @@ void CardputerUITask::console() {
     line[n] = 0;
     n = 0;
     if (line[0] == 'i') {
-      Serial.printf("[INFO] %s up=%lu heap=%u min=%u block=%u stack=%u web=%u rx=%lu err=%lu link=%d reset=%d screen=%d\n", FIRMWARE_VERSION, millis() / 1000, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap(),
-                    (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned)webStack, (unsigned long)radio_driver.getPacketsRecv(), (unsigned long)radio_driver.getPacketsRecvErrors(), (int)link, (int)esp_reset_reason(), display_on);
+      Serial.printf("[INFO] %s up=%lu heap=%u min=%u block=%u stack=%u web=%u rx=%lu err=%lu link=%d reset=%d screen=%d push=%lu\n", FIRMWARE_VERSION, millis() / 1000, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap(),
+                    (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned)webStack, (unsigned long)radio_driver.getPacketsRecv(), (unsigned long)radio_driver.getPacketsRecvErrors(), (int)link, (int)esp_reset_reason(), display_on, (unsigned long)display.pushTime);
     } else if (line[0] == 's') {
       wake();
       app.changed();
       if (app.tick()) display.push(app.canvas);
       Serial.printf("[SCREEN] %d %d\n", gfx::W, gfx::H);
-      char row[gfx::W + 2] = { 0 }; // one digit per pixel, its place in the palette
-      row[gfx::W] = '\n';
+      uint32_t rgb[gfx::W];
+      char row[gfx::W * 3 + 2]; // three digits per pixel: red, green, blue
+      strcpy(row + gfx::W * 3, "\n");
       for (int y = 0; y < gfx::H; y++) {
-        for (int x = 0; x < gfx::W; x++) row[x] = "0123456789abcdef"[app.canvas.readPixelValue(x, y) & 15];
+        gfx::row(app.canvas, y, rgb);
+        for (int x = 0; x < gfx::W * 3; x++) row[x] = "0123456789abcdef"[rgb[x / 3] >> (20 - x % 3 * 8) & 15];
         Serial.print(row);
       }
     } else if (line[0] == 'k') {

@@ -10,10 +10,6 @@ import time
 
 import serial
 
-DARK = "000000 14222E 1F4059 FFFFFF AEBCC7 465866 5AB4FF 5EE08A FFB454 FF7373 17527F 22313D FF9D73 3FDCC0 FFD166 FF8FC0"
-LIGHT = "FFFFFF DCE6EE B5D6F0 000000 3E4C57 A3B1BC 0A5DA8 0B6B33 8A4B00 B3141F BFDDF5 E4EAEF 9A3A0C 006457 6B5200 9B1B60"
-
-
 def main():
     port, what = sys.argv[1:3]
     s = serial.Serial()
@@ -35,12 +31,10 @@ def main():
     from PIL import Image
     w, h = map(int, line.split()[1:3])
     rows = [s.readline().decode("ascii", "replace").strip() for _ in range(h)]
-    if any(len(r) != w for r in rows):
+    if any(len(r) != w * 3 for r in rows):
         sys.exit("the picture is not complete")
-    colours = LIGHT if len(sys.argv) > 4 and sys.argv[4] == "light" else DARK
-    pal = [tuple(bytes.fromhex(c)) for c in colours.split()]
     im = Image.new("RGB", (w, h))
-    im.putdata([pal[int(c, 16)] for r in rows for c in r])
+    im.putdata([tuple(int(c, 16) * 17 for c in r[x:x + 3]) for r in rows for x in range(0, w * 3, 3)])
     im.resize((w * 3, h * 3), Image.NEAREST).save(sys.argv[3])
 
 

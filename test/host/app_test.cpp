@@ -291,8 +291,51 @@ static void testLetters() {
   }
 }
 
+static void testEmoji() {
+  auto *w = new World; auto &app = w->app; auto &h = w->h; auto &c = app.canvas;
+  uint32_t rgb[gfx::W];
+  auto pixels = [&](int x0, int y0, int x1, int y1) { // how many differ from the plain canvas
+    int n = 0;
+    auto *p = c.getPalette();
+    for (int y = y0; y < y1; y++) {
+      gfx::row(c, y, rgb);
+      for (int x = x0; x < x1; x++) { auto &k = p[c.readPixelValue(x, y) & 15]; n += rgb[x] != ((uint32_t)k.R8() << 16 | (uint32_t)k.G8() << 8 | k.B8()); }
+    }
+    return n;
+  };
+  gfx::clear(c); CHECK(!pixels(0, 0, gfx::W, gfx::H));
+  gfx::put(c, gfx::S, 20, 60, "a😀b", gfx::TXT);
+  int a = gfx::width(c, gfx::S, "a"), b = gfx::width(c, gfx::S, "b");
+  CHECK(gfx::width(c, gfx::S, "a😀b") == a + 16 + b);
+  int all = pixels(0, 0, gfx::W, gfx::H);
+  CHECK(all > 100 && all <= 14 * 14 && pixels(20 + a + 1, 48, 20 + a + 15, 62) == all);        // in its place and nowhere else
+  gfx::cover(40, 15); int left = pixels(0, 0, gfx::W, gfx::H); CHECK(left > 0 && left < all && pixels(0, 0, gfx::W, 55) == 0); // the upper half is hidden
+  gfx::cover(50, 20); CHECK(!pixels(0, 0, gfx::W, gfx::H));
+  gfx::clear(c); gfx::put(c, gfx::S, 20, 60, "😀😀😀😀", gfx::TXT, 40); all = pixels(0, 0, gfx::W, gfx::H); // shortened: one and dots
+  CHECK(all > 100 && all <= 14 * 14);
+  gfx::clear(c); c.setClipRect(0, 55, gfx::W, 20); gfx::put(c, gfx::S, 20, 60, "😀", gfx::TXT); c.clearClipRect();
+  CHECK(pixels(0, 55, gfx::W, 75) > 0 && !pixels(0, 0, gfx::W, 55));
+  gfx::clear(c); gfx::put(c, gfx::S, -7, 60, "😀", gfx::TXT); gfx::put(c, gfx::S, gfx::W - 8, 60, "😀", gfx::TXT); gfx::put(c, gfx::S, 9, 2, "😀", gfx::TXT); gfx::put(c, gfx::S, 9, gfx::H + 5, "😀", gfx::TXT);
+  CHECK(pixels(0, 0, gfx::W, gfx::H) > 200); // over every edge
+  for (int i = 0; i < 400; i++) gfx::put(c, gfx::S, i % 200, 20 + i % 100, "😀", gfx::TXT);
+  CHECK(pixels(0, 0, gfx::W, gfx::H) > 200); // more than there is room for
+  gfx::Line l[9]; char t[100]; text::drawable(t, sizeof t, "😀😀😀 😀😀😀");
+  CHECK(gfx::wrap(c, gfx::S, t, 60, l, 9) == 2);
+  // the caret stands behind what is shown, not behind what is stored
+  auto typed = [&](const char *t) {
+    h.back(200); h.type(t); app.changed(); app.tick();
+    std::string r;
+    for (int y = gfx::H - 18; y < gfx::H; y++) for (int x = 0; x < gfx::W - 34; x++) r += (char)('a' + c.readPixelValue(x, y));
+    return r;
+  };
+  app.openChat(true, w->f.chans[0].secret);
+  CHECK(typed("zażółć") == typed("zazólc") && typed("zazólc") != typed("zazól"));
+  h.back(200);
+  delete w;
+}
+
 int main() {
-  testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testSettings(); testWebPage(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
+  testEmoji(); testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testSettings(); testWebPage(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
   printf("app and web: %d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

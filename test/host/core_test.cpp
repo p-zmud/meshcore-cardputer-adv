@@ -15,9 +15,9 @@
 
 static int bad = 0, done = 0;
 #define CHECK(x) do { done++; if (!(x)) { bad++; printf("FAILED %s:%d  %s\n", __FILE__, __LINE__, #x); } } while (0)
-static void same(const char *got, const char *want, int line) {
+static void same(const std::string &got, const std::string &want, int line) {
   done++;
-  if (strcmp(got, want)) { bad++; printf("FAILED line %d: got '%s', want '%s'\n", line, got, want); }
+  if (got != want) { bad++; printf("FAILED line %d: got '%s', want '%s'\n", line, got.c_str(), want.c_str()); }
 }
 #define SAME(a, b) same(a, b, __LINE__)
 
@@ -33,11 +33,10 @@ static void testText() {
   text::copy(b, 6, "zażółć"); SAME(b, "zaż"); // never cuts a letter in half
   text::copy(b, 5, "zażółć"); SAME(b, "zaż");
   strcpy(b, "aż"); text::dropLast(b); SAME(b, "a"); text::dropLast(b); SAME(b, ""); text::dropLast(b); SAME(b, "");
-  text::drawable(b, sizeof b, "Cześć 👋🏻 ok"); SAME(b, "Czesc (wave) ok");
+  text::drawable(b, sizeof b, "Cześć ✔ ok"); SAME(b, "Czesc ✓ ok");
   text::drawable(b, sizeof b, "ąćęłńśźż ĄĆĘŁŃŚŹŻ"); SAME(b, "acelnszz ACELNSZZ"); // the fonts have no Polish letters
   text::drawable(b, sizeof b, "Şıřžűő ó Ж"); SAME(b, "Sirzuo ó □");
-  text::drawable(b, sizeof b, "🛰🚀 x"); SAME(b, "□ x");
-  text::drawable(b, sizeof b, "❤️"); SAME(b, "<3");
+  text::drawable(b, sizeof b, "Ж∑ x"); SAME(b, "□ x");
   text::drawable(b, sizeof b, "bad \xC5"); CHECK(strlen(b) >= 4);
   text::mentionsPlain(b, sizeof b, "@[Ola K] hi @x [y] @[z"); SAME(b, "@Ola K hi @x [y] @[z");
   text::mentionsPlain(b, 9, "@[Ola] żółw"); CHECK(!(b[7] & 0x80) || strlen(b) == 8);
@@ -264,6 +263,43 @@ struct Net : OutboxHost {
   void forgetRoute(const uint8_t *) override { route = false; }
   void outboxChanged(const Outgoing &, chat::State s, uint32_t r) override { log.push_back(s); rtt = r; }
 };
+static void testEmoji() {
+  auto shown = [](const char *s) { // pictures as {code}, so a wrong one is easy to see
+    char b[200], again[200];
+    text::drawable(b, sizeof b, s);
+    text::drawable(again, sizeof again, b);
+    SAME(again, b); // some texts go through it twice
+    std::string r;
+    for (const char *p = b; *p;) {
+      size_t l = text::charLen(p);
+      int at = text::pictureAt(p, l);
+      if (at < 0) r.append(p, l);
+      else for (uint32_t u = 0x20; u < 0x210000; u++) if (emoji::find(u) == at) { char t[12]; snprintf(t, sizeof t, "{%X}", (unsigned)u); r += t; break; }
+      p += l;
+    }
+    return r;
+  };
+  SAME(shown("hi 😀"), "hi {1F600}");
+  SAME(shown("👋🏻 ok"), "{1F44B} ok");          // the colour of the skin
+  SAME(shown("❤️☀️"), "{2764}{2600}");           // followed by an invisible sign
+  SAME(shown("👩‍💻!"), "{1F469}!");               // a person and a computer in one
+  SAME(shown("🏴‍☠️ 🏳️‍🌈"), "{1F3F4} {1F3F3}");
+  SAME(shown("1️⃣ #️⃣"), "1 #");
+  char pl[16]; snprintf(pl, sizeof pl, "{%X}", 0x200000 | ('P' - 'A') << 5 | ('L' - 'A'));
+  SAME(shown("🇵🇱x"), std::string(pl) + "x");
+  SAME(shown("🇯🇵"), "JP");                      // no picture: its letters
+  SAME(shown("🇵"), "P");
+  SAME(shown("a🪿b"), "ab");                     // no picture: left out
+  SAME(shown("🪿"), "□");                        // but a message never looks empty
+  SAME(shown("🪿 🪿"), "□");
+  SAME(shown("☕ Привет"), "{2615} □");
+  SAME(shown("\xF0\x9F"), "□");                  // cut in the middle
+  SAME(shown("‍"), ""); SAME(shown(""), "");
+  char small[6]; text::drawable(small, sizeof small, "ab😀😀"); CHECK(strlen(small) == 5); // whole characters only
+  for (int i = 2; i < 6; i++) { char s[6]; text::drawable(s, i, "🪿😀"); CHECK(strlen(s) < (size_t)i); }
+  CHECK(emoji::find(0) < 0 && emoji::find('A') < 0 && emoji::find(0xFFFFFFFF) < 0);
+}
+
 static void testOutbox() {
   uint8_t k[32] = { 1 };
   { Net n; Outbox o(n); CHECK(o.send(k, 5, 1, "hi", 0) && o.busy() && o.find(5)->total == 6);
@@ -310,7 +346,7 @@ static void testClock() {
 }
 
 int main() {
-  testClock(); testText(); testHeard(); testLog(); testRest(); testStore(); testOutbox(); testBox();
+  testClock(); testText(); testEmoji(); testHeard(); testLog(); testRest(); testStore(); testOutbox(); testBox();
   printf("%d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

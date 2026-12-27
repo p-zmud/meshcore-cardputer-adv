@@ -78,3 +78,17 @@ void CardputerDisplay::turnOff() {
   LCD.sleep();
   _on = false;
 }
+
+void CardputerDisplay::push(gfx::Canvas &c) {
+  uint32_t rgb[gfx::W], started = micros();
+  uint16_t line[gfx::W];
+  LCD.startWrite();
+  LCD.setAddrWindow(0, 0, gfx::W, gfx::H);
+  for (int y = 0; y < gfx::H; y++) {
+    gfx::row(c, y, rgb);
+    for (int x = 0; x < gfx::W; x++) line[x] = lgfx::color565(rgb[x] >> 16, rgb[x] >> 8, rgb[x]);
+    LCD.writePixels(line, gfx::W, true);
+  }
+  LCD.endWrite();
+  pushTime = micros() - started;
+}

@@ -9,17 +9,14 @@ static std::string dir;
 static int number_ = 0;
 
 static void shot(const char *name) {
-  static lgfx::LGFX_Sprite out;
-  static bool ready = (out.setColorDepth(24), out.createSprite(gfx::W, gfx::H));
-  if (!ready) return;
   app.changed();
   app.tick();
-  app.canvas.pushSprite(&out, 0, 0);
   char p[300];
   snprintf(p, sizeof p, "%s/%02d_%s.ppm", dir.c_str(), ++number_, name);
   FILE *o = fopen(p, "wb");
   fprintf(o, "P6 240 135 255\n");
-  for (int y = 0; y < gfx::H; y++) for (int x = 0; x < gfx::W; x++) { auto c = out.readPixelRGB(x, y); fputc(c.r, o); fputc(c.g, o); fputc(c.b, o); }
+  uint32_t rgb[gfx::W];
+  for (int y = 0; y < gfx::H; y++) { gfx::row(app.canvas, y, rgb); for (uint32_t c : rgb) { fputc(c >> 16, o); fputc(c >> 8 & 255, o); fputc(c & 255, o); } }
   fclose(o);
 }
 

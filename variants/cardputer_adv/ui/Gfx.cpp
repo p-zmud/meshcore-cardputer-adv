@@ -2,6 +2,8 @@
 
 #include "core/text_util.h"
 
+#include <algorithm>
+
 namespace gfx {
 
 static const uint32_t DARK[16] = { 0x000000, 0x14222E, 0x1F4059, 0xFFFFFF, 0xAEBCC7, 0x465866, 0x5AB4FF, 0x5EE08A,
@@ -21,31 +23,113 @@ void theme(Canvas &c, bool light) {
   for (int i = 0; i < 16; i++) c.setPaletteColor(i, (uint8_t)(p[i] >> 16), (uint8_t)(p[i] >> 8), (uint8_t)p[i]);
 }
 
-int width(Canvas &c, const Font &f, const char *t) {
+// ------------------------------------------------------------------ emoji
+static struct Placed { int16_t x, y; uint16_t what; uint8_t from, to; } placed[128]; // from, to: the rows that are visible
+static int placedCount = 0;
+static constexpr int PICTURE_W = emoji::SIZE + 2;
+
+void clear(Canvas &c) {
+  c.fillScreen((uint32_t)BG);
+  placedCount = 0;
+}
+
+static void place(Canvas &c, int x, int y, int what) {
+  int32_t cx, cy, cw, ch;
+  c.getClipRect(&cx, &cy, &cw, &ch);
+  int from = std::max<int>(y, cy), to = std::min<int>(y + emoji::SIZE, cy + ch);
+  if (from < to && placedCount < (int)(sizeof placed / sizeof *placed)) placed[placedCount++] = { (int16_t)x, (int16_t)y, (uint16_t)what, (uint8_t)from, (uint8_t)to };
+}
+
+void cover(int y, int h) {
+  for (int i = 0; i < placedCount; i++) {
+    Placed &p = placed[i];
+    if (p.from >= y && p.from < y + h) p.from = y + h;
+    if (p.to > y && p.to <= y + h) p.to = y;
+  }
+}
+
+void row(Canvas &c, int y, uint32_t *rgb) {
+  const uint8_t *b = (const uint8_t *)c.getBuffer() + y * (W / 2);
+  auto *palette = c.getPalette();
+  uint32_t colors[16];
+  for (int i = 0; i < 16; i++) colors[i] = (uint32_t)palette[i].R8() << 16 | (uint32_t)palette[i].G8() << 8 | palette[i].B8();
+  for (int x = 0; x < W; x += 2, b++) { rgb[x] = colors[*b >> 4]; rgb[x + 1] = colors[*b & 15]; }
+  for (int i = 0; i < placedCount; i++) {
+    const Placed &p = placed[i];
+    if (y < p.from || y >= p.to) continue;
+    const Picture &what = PICTURES[p.what];
+    const uint8_t *px = what.pixels + (y - p.y) * emoji::SIZE;
+    for (int k = 0; k < emoji::SIZE; k++) {
+      int x = p.x + k, a = px[k] >> 4;
+      if (!a || x < 0 || x >= W) continue;
+      uint32_t s = what.colors[px[k] & 15], under = rgb[x], out = 0;
+      s = (s >> 11) * 255 / 31 << 16 | (s >> 5 & 63) * 255 / 63 << 8 | (s & 31) * 255 / 31;
+      for (int part = 0; part < 24; part += 8) out |= ((s >> part & 255) * a + (under >> part & 255) * (15 - a)) / 15 << part;
+      rgb[x] = out;
+    }
+  }
+}
+
+// ------------------------------------------------------------------ text
+/** Measures text that went through text::drawable(), and draws it when asked. */
+static int run(Canvas &c, const Font &f, const char *t, bool draw = false, int x = 0, int y = 0) {
+  char part[200];
+  int at = x;
+  size_t n = 0;
+  while (true) {
+    size_t l = *t ? text::charLen(t) : 0;
+    int what = text::pictureAt(t, l);
+    if (!*t || what >= 0 || n + l >= sizeof part) {
+      part[n] = 0;
+      if (n) {
+        if (draw) c.drawString(part, at, y);
+        at += c.textWidth(part);
+        n = 0;
+      }
+      if (!*t) return at - x;
+    }
+    if (what >= 0) {
+      if (draw) place(c, at + 1, y - (&f == &L ? 15 : 12), what);
+      at += PICTURE_W;
+    } else {
+      memcpy(part + n, t, l);
+      n += l;
+    }
+    t += l;
+  }
+}
+
+static void start(Canvas &c, const Font &f, Color color) {
   c.setFont(&f);
-  return c.textWidth(t);
+  c.setTextDatum(lgfx::textdatum_t::baseline_left);
+  c.setTextColor((uint32_t)color);
+}
+
+int width(Canvas &c, const Font &f, const char *t) {
+  char b[200];
+  text::drawable(b, sizeof b, t);
+  c.setFont(&f);
+  return run(c, f, b);
 }
 
 int put(Canvas &c, const Font &f, int x, int y, const char *t, Color color, int maxW, Align a) {
   char b[200];
   if (maxW <= 0) return 0;
   text::drawable(b, sizeof b - 4, t);
-  c.setFont(&f);
-  int w = c.textWidth(b);
+  start(c, f, color);
+  int w = run(c, f, b);
   if (w > maxW) {
     do {
       text::dropLast(b);
       size_t n = strlen(b);
       while (n && b[n - 1] == ' ') b[--n] = 0;
       strcpy(b + n, "\xE2\x80\xA6");
-      w = c.textWidth(b);
+      w = run(c, f, b);
       if (w <= maxW || !n) break;
       b[n] = 0;
     } while (true);
   }
-  c.setTextDatum(lgfx::textdatum_t::baseline_left);
-  c.setTextColor((uint32_t)color);
-  c.drawString(b, a == LEFT ? x : a == RIGHT ? x - w : x - w / 2, y);
+  run(c, f, b, true, a == LEFT ? x : a == RIGHT ? x - w : x - w / 2, y);
   return w;
 }
 
@@ -63,7 +147,7 @@ int wrap(Canvas &c, const Font &f, const char *t, int maxW, Line *lines, int max
       memcpy(one, t + i, l);
       one[l] = 0;
       if (t[i] == ' ') space = i;
-      int cw = c.textWidth(one);
+      int cw = run(c, f, one);
       if (w + cw > maxW && i > start) break;
       w += cw;
       i += l;
@@ -83,10 +167,8 @@ void line(Canvas &c, const Font &f, int x, int y, const char *t, Line l, Color c
   size_t n = l.len < sizeof b - 1 ? l.len : sizeof b - 1;
   memcpy(b, t + l.at, n);
   b[n] = 0;
-  c.setFont(&f);
-  c.setTextDatum(lgfx::textdatum_t::baseline_left);
-  c.setTextColor((uint32_t)color);
-  c.drawString(b, x, y);
+  start(c, f, color);
+  run(c, f, b, true, x, y);
 }
 
 void bars(Canvas &c, int x, int y, int n, Color color) {

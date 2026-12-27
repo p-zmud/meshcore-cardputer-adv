@@ -12,7 +12,7 @@ static constexpr int ACTIONS = 8;
 #define DOT " \xC2\xB7 "
 
 void App::draw() {
-  canvas.fillScreen((uint32_t)BG);
+  clear(canvas);
   switch (page()) {
     case Page::Chats: drawChats(); break;
     case Page::Nodes: drawNodes(); break;
@@ -36,6 +36,7 @@ void App::header(const char *title, const char *side) {
   char t[24];
   Status st;
   b.status(st);
+  cover(0, TOP - 1);
   canvas.fillRect(0, 0, W, TOP - 1, (uint32_t)BAR);
   int x = W - 25;
   battery(canvas, x, 4, st.battery);
@@ -62,7 +63,7 @@ void App::header(const char *title, const char *side) {
 void App::splash(const char *note, bool problem) {
   char t[160];
   Line l[4];
-  canvas.fillScreen((uint32_t)BG);
+  clear(canvas);
   put(canvas, L, W / 2, problem ? 28 : 52, "MeshCore Plus", problem ? TXT : ACC, W, CENTER);
   text::drawable(t, sizeof t, note);
   int n = wrap(canvas, problem ? M : S, t, W - 24, l, 4);
@@ -75,6 +76,7 @@ void App::drawToast() {
   Line l[2];
   text::drawable(t, sizeof t, toastText);
   int n = wrap(canvas, S, t, W - 22, l, 2), h = 6 + n * 16;
+  cover(21, h);
   canvas.fillRoundRect(4, 21, W - 8, h, 4, (uint32_t)BAR);
   canvas.drawRoundRect(4, 21, W - 8, h, 4, (uint32_t)toastColor);
   for (int i = 0; i < n; i++) line(canvas, S, 11, 35 + i * 16, t, l[i], TXT);
@@ -568,11 +570,14 @@ void App::drawChat() {
   } else if (chatSlot < 0) snprintf(t, sizeof t, "removed");
 
   // what is being typed, up to three lines with the caret in view
-  char typed[200];
+  char typed[260], part[260], raw[TextBox::MAX + 1];
   Line tl[12];
-  snprintf(typed, sizeof typed, "%s", box.c_str());
+  text::drawable(typed, sizeof typed, box.c_str());
+  snprintf(raw, sizeof raw, "%.*s", (int)box.caret(), box.c_str());
+  text::drawable(part, sizeof part, raw);
+  const size_t caret = std::min(strlen(part), strlen(typed));
   int lines = box.empty() ? 1 : wrap(canvas, S, typed, W - 34, tl, 12), at = lines - 1;
-  if (!box.empty()) while (at > 0 && box.caret() < tl[at].at) at--;
+  if (!box.empty()) while (at > 0 && caret < tl[at].at) at--;
   int shown = std::min(lines, 3), firstLine = std::max(0, std::min(at - shown + 1 + (at < lines - 1 ? 1 : 0), lines - shown));
   int inputTop = H - shown * 16 - 3, view = inputTop - TOP;
 
@@ -609,9 +614,7 @@ void App::drawChat() {
     int by = inputTop + 14 + k * 16;
     line(canvas, S, 6, by, typed, r, TXT);
     if (firstLine + k == at) {
-      char part[200];
-      size_t upTo = std::min<size_t>(box.caret() - r.at, sizeof part - 1);
-      snprintf(part, sizeof part, "%.*s", (int)upTo, typed + r.at);
+      snprintf(part, sizeof part, "%.*s", (int)(caret - std::min<size_t>(caret, r.at)), typed + r.at);
       canvas.fillRect(6 + width(canvas, S, part), by - 12, 1, 14, (uint32_t)ACC);
     }
   }
