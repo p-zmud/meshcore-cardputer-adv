@@ -1,6 +1,7 @@
 #pragma once
 
 #define RADIOLIB_STATIC_ONLY 1
+#include "CardputerClock.h"
 #include "CardputerSensorManager.h"
 
 #include <CardputerAdvBoard.h>
@@ -13,7 +14,7 @@
 
 extern CardputerAdvBoard board;
 extern WRAPPER_CLASS radio_driver;
-extern ESP32RTCClock rtc_clock;
+extern CardputerClock rtc_clock;
 extern CardputerSensorManager sensors;
 extern DISPLAY_CLASS display;
 

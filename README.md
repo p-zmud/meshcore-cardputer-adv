@@ -9,7 +9,7 @@ It is a fork of [MultiMote/meshcore-cardputer-adv](https://github.com/MultiMote/
 <sub>All names and positions in the pictures are made up.</sub>
 
 > [!WARNING]
-> **Version 1.0.0 is not released yet.** It builds and passes the tests on a computer, but has not run on a real device yet. There is no download until it has.
+> **Version 1.0.0 is not released yet.** It runs on a real Cardputer ADV: radio, screens, GPS, history of the original firmware and the start of the hotspot are checked. The web page and the phone apps have only been tried on a computer so far. Until that is done there is no download, but you can build it.
 
 ## What is different from the original
 
@@ -26,6 +26,7 @@ It is a fork of [MultiMote/meshcore-cardputer-adv](https://github.com/MultiMote/
 | Phone | Bluetooth or Wi-Fi | Also its **own hotspot** and a **web page** |
 | Settings | Several need the phone | All on the device: country, brightness, light colours, volume, screen time |
 | No SD card or cap | Stops until you restart it | Says what to do and goes on when it is there |
+| Clock | A wrong date stays, even the phone cannot turn it back | Corrected by the stations around you: three that agree are enough. GPS, phone and web page set it too |
 
 ## Using it
 
@@ -44,13 +45,15 @@ It is a fork of [MultiMote/meshcore-cardputer-adv](https://github.com/MultiMote/
 
 Marks next to a sent message: `✓` delivered, `✗` not delivered, `↑3` three stations passed it on.
 
+The screen has the letters of Western Europe. Others with accents are drawn without them (ż as z) and other alphabets as a small box, but messages are sent, stored and shown on the web page as they are.
+
 For other alphabets put a layout file on the card: ready ones are in [keyboard_layouts](keyboard_layouts), and MultiMote has a [layout editor](https://github.com/MultiMote/cardputer-adv-layout-editor).
 
 ## Web page
 
 ![The web page with a list of chats and an open channel](images/web.png)
 
-`Opt` → **Open on a phone or computer**. The Cardputer restarts with its own hotspot, or with your Wi-Fi if you have entered a network in the settings, and shows a QR code to scan. Bluetooth is off in the meantime, because the memory is only enough for one of them.
+`Opt` → **Open on phone or computer**. The Cardputer restarts with its own hotspot, or with your Wi-Fi if you have entered a network in the settings, and shows a QR code to scan. Bluetooth is off in the meantime, because the memory is only enough for one of them.
 
 Chats, stations, signals, live packets and all settings are there. The page comes from the device itself and loads nothing from the internet.
 
@@ -120,4 +123,4 @@ out/web_server 8080           # the web page with made-up data, password k7mw-2x
 - [MeshCore](https://github.com/meshcore-dev/MeshCore) and its contributors
 - [LovyanGFX](https://github.com/lovyan03/LovyanGFX) for drawing
 
-The code is under the [MIT licence](LICENSE), like the original. The screen fonts are made from DejaVu Sans, see [its licence](variants/cardputer_adv/ui/LICENSE-DejaVu).
+The code is under the [MIT licence](LICENSE), like the original. The letters on the screen come from the [ThingPulse OLED library](https://github.com/ThingPulse/esp8266-oled-ssd1306) ([licence](variants/cardputer_adv/ui/LICENSE-ThingPulse)), the arrows and ticks from DejaVu Sans ([licence](variants/cardputer_adv/ui/LICENSE-DejaVu)).

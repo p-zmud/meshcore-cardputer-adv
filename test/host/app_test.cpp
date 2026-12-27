@@ -94,12 +94,12 @@ static void testSettings() {
 
 static void testWebPage() {
   auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
-  CHECK(p.menu("Open on a phone or computer") && p.page() == Page::Confirm); h.esc(); CHECK(!w->did("restart") && f.set.link == Link::Bluetooth);
-  p.menu("Open on a phone or computer"); h.enter(); CHECK(w->did("restart") && f.set.link == Link::Hotspot);
+  CHECK(p.menu("Open on phone or computer") && p.page() == Page::Confirm); h.esc(); CHECK(!w->did("restart") && f.set.link == Link::Bluetooth);
+  p.menu("Open on phone or computer"); h.enter(); CHECK(w->did("restart") && f.set.link == Link::Hotspot);
   f.stat.link = Link::Hotspot; strcpy(f.stat.hotspot, "a;b\"c"); strcpy(f.stat.webKey, "x\\y:z,12"); strcpy(f.stat.address, "192.168.4.1");
-  p.menu("Open on a phone or computer"); SAME(p.qr(), "WIFI:T:WPA;S:a\\;b\\\"c;P:x\\\\y\\:z\\,12;;"); h.esc();
-  f.stat.link = Link::WiFi; p.menu("Open on a phone or computer"); SAME(p.qr(), "http://192.168.4.1/"); h.esc();
-  f.stat.address[0] = 0; p.menu("Open on a phone or computer"); CHECK(p.page() != Page::Qr);
+  p.menu("Open on phone or computer"); SAME(p.qr(), "WIFI:T:WPA;S:a\\;b\\\"c;P:x\\\\y\\:z\\,12;;"); h.esc();
+  f.stat.link = Link::WiFi; p.menu("Open on phone or computer"); SAME(p.qr(), "http://192.168.4.1/"); h.esc();
+  f.stat.address[0] = 0; p.menu("Open on phone or computer"); CHECK(p.page() != Page::Qr);
   delete w;
 }
 
@@ -139,7 +139,7 @@ static void testChangedElsewhere() {
   strcpy(f.set.name, "A very long name of a station"); app.settingsChanged(); h.enter(); CHECK(strlen(p.box()) == 149 && f.log.back().compare(0, 9, "channel a"));
   // the QR page shows the password that works now, not the one waiting for the restart
   f.stat.link = Link::Hotspot; strcpy(f.stat.address, "192.168.4.1"); strcpy(f.set.webKey, "new-password"); h.back(200); h.esc();
-  p.menu("Open on a phone or computer"); CHECK(strstr(p.qr(), "k7mw-2xpt") && strstr(p.note(), "k7mw-2xpt") && !strstr(p.qr(), "new-pass"));
+  p.menu("Open on phone or computer"); CHECK(strstr(p.qr(), "k7mw-2xpt") && strstr(p.note(), "k7mw-2xpt") && !strstr(p.qr(), "new-pass"));
   delete w;
 }
 
@@ -267,8 +267,32 @@ static void testWeb() {
   CHECK(web::Guard::hostOk("192.168.1.5", "192.168.1.5") && web::Guard::hostOk("192.168.1.5:80", "192.168.1.5") && web::Guard::hostOk("MeshCore.local", "") && !web::Guard::hostOk("evil.example", "192.168.1.5") && !web::Guard::hostOk("", "") && !web::Guard::hostOk("192.168.1.50", "192.168.1.5"));
 }
 
+/** Letters have to stand on one line: a font made of single letters once had half of them a pixel lower. */
+static void testLetters() {
+  gfx::Canvas c; CHECK(gfx::begin(c));
+  auto edges = [&](const gfx::Font &f, const char *t, int &top, int &bottom) {
+    c.fillScreen((uint32_t)gfx::BG); gfx::put(c, f, 5, 40, t, gfx::TXT);
+    top = 999; bottom = -1;
+    for (int y = 0; y < 60; y++) for (int x = 0; x < 40; x++) if (c.readPixelValue(x, y) != (uint32_t)gfx::BG) { if (top == 999) top = y; bottom = y; }
+  };
+  for (const gfx::Font *f : { &gfx::XS, &gfx::S, &gfx::M, &gfx::L }) {
+    int top, bottom, x, y;
+    auto even = [&](const char *letters, const char *like, bool tops) {
+      edges(*f, like, top, bottom);
+      std::string bad;
+      for (const char *p = letters; *p; p++) { char one[2] = { *p, 0 }; edges(*f, one, x, y); if (y != bottom || (tops && x != top)) bad += *p; }
+      SAME(bad, "");
+    };
+    even("abcdehiklmnorstuvwxzABCDEFGHIKLMNOPRSTUVWXYZ0123456789", "H", false);
+    even("acemnorsuvwxz", "x", true);
+    even("ABCDEFGHIKLMNOPRSTUVWXYZ0123456789", "H", true);
+    even("bdhkl", "l", true);
+    even("gpqy", "p", true);
+  }
+}
+
 int main() {
-  testChat(); testArrivals(); testNodes(); testChannels(); testSettings(); testWebPage(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
+  testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testSettings(); testWebPage(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
   printf("app and web: %d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

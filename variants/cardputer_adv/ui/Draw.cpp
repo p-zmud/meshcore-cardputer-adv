@@ -74,10 +74,10 @@ void App::drawToast() {
   char t[200];
   Line l[2];
   text::drawable(t, sizeof t, toastText);
-  int n = wrap(canvas, S, t, W - 22, l, 2), h = 7 + n * 14;
+  int n = wrap(canvas, S, t, W - 22, l, 2), h = 6 + n * 16;
   canvas.fillRoundRect(4, 21, W - 8, h, 4, (uint32_t)BAR);
   canvas.drawRoundRect(4, 21, W - 8, h, 4, (uint32_t)toastColor);
-  for (int i = 0; i < n; i++) line(canvas, S, 11, 35 + i * 14, t, l[i], TXT);
+  for (int i = 0; i < n; i++) line(canvas, S, 11, 35 + i * 16, t, l[i], TXT);
 }
 
 void App::emptyNote(const char *big, const char *small) {
@@ -89,7 +89,7 @@ void App::emptyNote(const char *big, const char *small) {
   for (int i = 0; i < n; i++) {
     char one[96];
     snprintf(one, sizeof one, "%.*s", l[i].len, t + l[i].at);
-    put(canvas, S, W / 2, 84 + i * 15, one, DIM, W, CENTER);
+    put(canvas, S, W / 2, 84 + i * 16, one, DIM, W, CENTER);
   }
 }
 
@@ -113,7 +113,7 @@ void App::drawChats() {
   static Contact ct;
   for (int i = 0; i < 4 && chatsPos.top + i < rowCount; i++) {
     int r = rows[chatsPos.top + i], y = TOP + i * 29;
-    if (chatsPos.top + i == chatsPos.sel) canvas.fillRect(0, y, W - 3, 28, (uint32_t)SEL);
+    if (chatsPos.top + i == chatsPos.sel) canvas.fillRect(0, y, W - 3, 29, (uint32_t)SEL);
     chat::Chat *c = nullptr;
     char name[40] = "", t[80], when[16] = "";
     Icon ic = HASH;
@@ -135,28 +135,28 @@ void App::drawChats() {
     icon(canvas, ic, 5, y + 3, nameColor(name));
     int right = W - 7;
     if (c) text::when(when, sizeof when, c->time, b.now(), s.tz);
-    if (when[0]) right -= 6 + put(canvas, XS, right, y + 12, when, DIM, 80, RIGHT);
+    if (when[0]) right -= 6 + put(canvas, S, right, y + 12, when, DIM, 80, RIGHT);
     if (quiet) { right -= 13; icon(canvas, MUTE, right, y + 3, DIM); }
     put(canvas, M, 21, y + 12, name, TXT, right - 21);
 
-    if (!c) { put(canvas, S, 21, y + 25, "No messages", FAINT); continue; }
+    if (!c) { put(canvas, S, 21, y + 26, "No messages", FAINT); continue; }
     int left = 21;
     right = W - 7;
     if (c->unread) {
       snprintf(t, sizeof t, c->unread > 99 ? "99+" : "%u", c->unread);
-      int w = std::max(14, width(canvas, XS, t) + 8);
-      pill(canvas, right - w, y + 15, w, 12, c->mention ? WARN : ACC);
-      put(canvas, XS, right - w / 2, y + 25, t, BG, w, CENTER);
+      int w = std::max(16, width(canvas, S, t) + 7);
+      pill(canvas, right - w, y + 13, w, 14, c->mention ? WARN : ACC);
+      put(canvas, S, right - w / 2, y + 26, t, BG, w, CENTER);
       right -= w + 5;
     }
     if (c->out) {
       bool ok = c->state == chat::State::Delivered, bad = c->state == chat::State::Failed;
       if (c->repeats && !ok && !bad) snprintf(t, sizeof t, "\xE2\x86\x91%u", c->repeats);
       else snprintf(t, sizeof t, "%s", ok ? "\xE2\x9C\x93" : bad ? "\xE2\x9C\x97" : c->state == chat::State::Sending ? "\xE2\x80\xA6" : "\xE2\x86\x91");
-      left += 4 + put(canvas, S, left, y + 25, t, ok || c->repeats ? GOOD : bad ? BAD : DIM);
+      left += 4 + put(canvas, S, left, y + 26, t, ok || c->repeats ? GOOD : bad ? BAD : DIM);
     }
     text::mentionsPlain(t, sizeof t, c->preview);
-    put(canvas, S, left, y + 25, t, c->unread ? TXT : DIM, right - left);
+    put(canvas, S, left, y + 26, t, c->unread ? TXT : DIM, right - left);
   }
   scrollbar(rowCount, 4, chatsPos.top, TOP, 4 * 29);
 }
@@ -183,7 +183,7 @@ void App::drawNodes() {
     if (nodesPos.top + i == nodesPos.sel) canvas.fillRect(0, y, W - 3, 16, (uint32_t)SEL);
     icon(canvas, typeIcon(c.type), 5, y + 2, nameColor(c.name));
     text::age(t, sizeof t, b.now() - c.heard);
-    if (!text::clockSet(c.heard) || b.now() < c.heard) snprintf(t, sizeof t, "-");
+    if (!text::known(c.heard, b.now()) || b.now() < c.heard) snprintf(t, sizeof t, "-");
     put(canvas, S, W - 6, y + 13, t, TXT, 40, RIGHT);
     double km;
     if (sortBy == Do::SortDistance && distanceTo(c, km)) geo::distance(t, sizeof t, km);
@@ -217,16 +217,16 @@ void App::drawHeard() {
     const radio::Station &st = tab.at(idx[heardPos.top + i]);
     int y = TOP + i * 29;
     uint32_t old = b.ms() - st.last;
-    if (heardPos.top + i == heardPos.sel) canvas.fillRect(0, y, W - 3, 28, (uint32_t)SEL);
+    if (heardPos.top + i == heardPos.sel) canvas.fillRect(0, y, W - 3, 29, (uint32_t)SEL);
     int k = radio::bars(st.snr4 / 4.0f, s.sf);
     bars(canvas, 5, y + 3, k, old > 1800000 ? DIM : snrColor(k));
     ago(st.last, a, sizeof a);
-    int right = W - 7 - 6 - put(canvas, S, W - 7, y + 13, a, old < 60000 ? GOOD : TXT, 40, RIGHT);
+    int right = W - 7 - 6 - put(canvas, S, W - 7, y + 12, a, old < 60000 ? GOOD : TXT, 40, RIGHT);
     hashName(st.key, st.len, t, sizeof t);
-    put(canvas, M, 25, y + 13, t, TXT, right - 25);
-    int o = snprintf(t, sizeof t, "%d dBm" DOT "SNR %.1f" DOT "%ux", st.rssi, st.snr4 / 4.0, (unsigned)st.count);
-    if (st.answered) snprintf(t + o, sizeof t - o, DOT "hears you");
-    put(canvas, XS, 25, y + 25, t, st.answered ? GOOD : DIM, W - 32);
+    put(canvas, M, 25, y + 12, t, TXT, right - 25);
+    if (st.answered) snprintf(t, sizeof t, "hears you" DOT "%d dBm" DOT "%ux", st.rssi, (unsigned)st.count); // the bars show the SNR
+    else snprintf(t, sizeof t, "%d dBm" DOT "SNR %.1f" DOT "%ux", st.rssi, st.snr4 / 4.0, (unsigned)st.count);
+    put(canvas, S, 25, y + 26, t, st.answered ? GOOD : DIM, W - 32);
   }
   scrollbar(n, 4, heardPos.top, TOP, 4 * 29);
 }
@@ -248,26 +248,26 @@ void App::drawLive() {
   header("Live");
   uint32_t top = 1;
   for (int i = 0; i < radio::Feed::MINUTES; i++) top = std::max<uint32_t>(top, f.inMinute(i));
-  const int base = 50, h = 28;
+  const int base = 42, h = 22;
   for (int i = 0; i < radio::Feed::MINUTES; i++) {
     int v = f.inMinute(i), x = W - 8 - i * 8, bar = v ? std::max<int>(2, v * h / top) : 1;
     canvas.fillRect(x, base - bar, 7, bar, (uint32_t)(v ? i ? ACC : GOOD : BAR));
   }
   char t[64];
-  snprintf(t, sizeof t, "%u packets in 30 min" DOT "peak %u/min", (unsigned)f.lastHalfHour(), (unsigned)(f.lastHalfHour() ? top : 0));
-  put(canvas, XS, 5, 61, t, DIM, W - 10);
-  if (!f.count()) { put(canvas, S, W / 2, 92, "Every packet the radio", DIM, W, CENTER); put(canvas, S, W / 2, 107, "receives shows up here", DIM, W, CENTER); return; }
+  snprintf(t, sizeof t, "%u packet%s in 30 min" DOT "peak %u/min", (unsigned)f.lastHalfHour(), f.lastHalfHour() == 1 ? "" : "s", (unsigned)(f.lastHalfHour() ? top : 0));
+  put(canvas, XS, 5, 52, t, DIM, W - 10);
+  if (!f.count()) { put(canvas, S, W / 2, 92, "Every packet the radio", DIM, W, CENTER); put(canvas, S, W / 2, 108, "receives shows up here", DIM, W, CENTER); return; }
   for (int i = 0; i < 5 && i < f.count(); i++) {
     const auto &p = f.latest(i);
-    int y = 76 + i * 14;
+    int y = 67 + i * 16;
     ago(p.ms, t, sizeof t);
-    put(canvas, XS, 24, y, t, DIM, 24, RIGHT);
-    put(canvas, S, 29, y, radio::typeName(p.type), packetColor(p.type), 62);
+    put(canvas, XS, 22, y, t, DIM, 22, RIGHT);
+    put(canvas, S, 26, y, radio::typeName(p.type), packetColor(p.type), 66);
     if (p.from.len) hashName(p.from.key, p.from.len, t, sizeof t);
     else snprintf(t, sizeof t, p.flood ? "unknown" : "routed");
-    put(canvas, S, 94, y, t, p.from.len ? TXT : FAINT, 74);
+    put(canvas, S, 95, y, t, p.from.len ? TXT : FAINT, 84);
     if (p.flood) hopsText(p.hops, t, sizeof t); else t[0] = 0;
-    put(canvas, XS, 210, y, t, DIM, 42, RIGHT);
+    put(canvas, XS, 213, y, t, DIM, 34, RIGHT);
     snprintf(t, sizeof t, "%.0f", p.snr4 / 4.0);
     put(canvas, S, W - 5, y, t, snrColor(radio::bars(p.snr4 / 4.0f, s.sf)), 28, RIGHT);
   }
@@ -285,9 +285,9 @@ void App::para(const char *label, const char *t, Color c, const Font &f) {
   char d[420];
   Line l[24];
   text::drawable(d, sizeof d, t);
-  int x = label ? 66 : 6, step = &f == &M ? 16 : &f == &L ? 21 : 14;
+  int x = label ? 66 : 6, step = &f == &L ? 26 : 16;
   int n = wrap(canvas, f, d, W - x - 8, l, 24);
-  if (label && paraY > TOP - 16 && paraY < paraBottom) put(canvas, S, 6, paraY + 11, label, DIM, 58);
+  if (label && paraY > TOP - 16 && paraY < paraBottom) put(canvas, S, 6, paraY + 13, label, DIM, 58);
   for (int i = 0; i < n; i++, paraY += step) {
     if (paraY > TOP - step && paraY < paraBottom) line(canvas, f, x, paraY + step - 3, d, l[i], c);
   }
@@ -314,7 +314,7 @@ void App::drawStatus() {
   int p = radio::presetOf(s.freq, s.bw, s.sf, s.cr);
   snprintf(t, sizeof t, "%s%s%.3f MHz SF%u BW%g CR%u, %d dBm", p < 0 ? "" : radio::PRESETS[p].name, p < 0 ? "" : ": ", s.freq, s.sf, s.bw, s.cr, s.power);
   para("Radio", t);
-  snprintf(t, sizeof t, "%u in, %u out, %u damaged", (unsigned)st.received, (unsigned)st.sent, (unsigned)st.errors);
+  snprintf(t, sizeof t, "%u in, %u out, %u bad", (unsigned)st.received, (unsigned)st.sent, (unsigned)st.errors);
   para("Packets", t);
   if (st.link != Link::Bluetooth) snprintf(t, sizeof t, "%s %s%s", st.link == Link::Hotspot ? "hotspot" : "Wi-Fi", st.address[0] ? st.address : "connecting...", st.phone ? ", app connected" : "");
   else if (st.phone) snprintf(t, sizeof t, "connected over Bluetooth");
@@ -328,7 +328,7 @@ void App::drawStatus() {
   para("Battery", t);
   text::age(u, sizeof u, st.uptime);
   snprintf(t, sizeof t, "%s" DOT "sent for %u s", u, (unsigned)st.airtimeTx);
-  para("Running", t);
+  para("Uptime", t);
   snprintf(t, sizeof t, "%d dBm" DOT "%u KB free", st.noise, (unsigned)(st.freeRam / 1024));
   para("Noise", t);
   text::hex(u, st.key, 8);
@@ -349,7 +349,7 @@ void App::drawActions() {
     if (end + 20 > W) x -= std::min(total - W, end + 20 - W);
   }
   for (int i = 0; i < itemCount && i < ACTIONS; i++) {
-    if (i == action) pill(canvas, x, y + 2, ws[i], 15, ACC);
+    if (i == action) pill(canvas, x, y + 1, ws[i], 16, ACC);
     put(canvas, S, x + ws[i] / 2, y + 14, items[i].label, i == action ? BG : DIM, ws[i], CENTER);
     x += ws[i] + 3;
   }
@@ -386,12 +386,12 @@ void App::drawNode() {
     para("Advert", t);
   }
   if (known) {
-    if (!b.advert(nodeKey, ad) && text::clockSet(c.heard)) { text::when(a, sizeof a, c.heard, b.now(), s.tz); para("Advert", a); }
+    if (!b.advert(nodeKey, ad) && text::known(c.heard, b.now())) { text::when(a, sizeof a, c.heard, b.now(), s.tz); para("Advert", a); }
     if (c.pathLen == 0xFF) para("Route", "unknown, messages go everywhere");
     else if (!(c.pathLen & 63)) para("Route", "direct");
     else { routeText(c.pathLen, c.path, sizeof c.path, t, sizeof t); para("Route", t); }
     double km, deg;
-    if (distanceTo(c, km, &deg)) { geo::distance(a, sizeof a, km); snprintf(t, sizeof t, "%s %s", a, geo::compass(deg)); para("Distance", t); }
+    if (distanceTo(c, km, &deg)) { geo::distance(a, sizeof a, km); snprintf(t, sizeof t, "%s %s", a, geo::compass(deg)); para("Away", t); }
     else if (geo::valid(c.lat6 / 1e6, c.lon6 / 1e6)) { snprintf(t, sizeof t, "%.5f, %.5f", c.lat6 / 1e6, c.lon6 / 1e6); para("Position", t); }
   }
   const Trace &tr = b.trace();
@@ -431,9 +431,9 @@ void App::drawMessage() {
       uint8_t at, of;
       const chat::Message *live = &m;
       for (int i = 0; i < b.chats().count(); i++) if (b.chats().msg(i).out && b.chats().msg(i).id == m.id) live = &b.chats().msg(i);
-      if (live->state == chat::State::Delivered) { snprintf(t, sizeof t, "yes, confirmed after %.1f s", live->rtt / 10.0); para("Delivery", t, GOOD); }
-      else if (b.sending(m.id, at, of)) { snprintf(t, sizeof t, "not yet, try %u of %u", at, of); para("Delivery", t, WARN); }
-      else para("Delivery", "no confirmation came back", BAD);
+      if (live->state == chat::State::Delivered) { snprintf(t, sizeof t, "yes, confirmed after %.1f s", live->rtt / 10.0); para("Arrived", t, GOOD); }
+      else if (b.sending(m.id, at, of)) { snprintf(t, sizeof t, "not yet, try %u of %u", at, of); para("Arrived", t, WARN); }
+      else para("Arrived", "no confirmation came back", BAD);
     }
     if (m.hops) {
       size_t o = snprintf(t, sizeof t, "%u station%s: ", m.hops, m.hops > 1 ? "s" : "");
@@ -442,8 +442,8 @@ void App::drawMessage() {
         hashName(h, h[2] ? 3 : h[1] ? 2 : 1, u, sizeof u);
         o += snprintf(t + o, sizeof t - o, "%s%s", i ? ", " : "", u);
       }
-      para("Relayed", t, GOOD);
-    } else para("Relayed", "nobody we could hear", DIM);
+      para("Relays", t, GOOD);
+    } else para("Relays", "nobody we could hear", DIM);
   } else {
     para("Time", u[0] ? u : "clock not set");
     if (m.rssi) {
@@ -473,8 +473,8 @@ void App::bubbleText(int i, char *t, size_t n, char *name, size_t nameSize) {
 }
 
 void App::bubbleMeta(const chat::Message &m, char *t, size_t n, Color &c) {
-  char when[16];
-  text::when(when, sizeof when, m.time, m.time, s.tz);
+  char when[16] = { 0 };
+  if (text::known(m.time, b.now())) text::when(when, sizeof when, m.time, m.time, s.tz);
   c = DIM;
   const char *gap = when[0] ? " " : "";
   if (!m.out || !m.id) { snprintf(t, n, "%s", when); return; }
@@ -486,7 +486,7 @@ void App::bubbleMeta(const chat::Message &m, char *t, size_t n, Color &c) {
   }
 }
 
-static constexpr int BUBBLE = 200, STEP = 14;
+static constexpr int BUBBLE = 206, STEP = 16;
 
 App::Bubble App::measure(int i, Line *lines) {
   Bubble r{};
@@ -511,13 +511,13 @@ App::Bubble App::measure(int i, Line *lines) {
   if (name[0]) {
     r.name = true;
     if (i && !st.msg(i - 1).out) { text::splitSender(st.msg(i - 1).text, prev, sizeof prev); r.name = strcmp(prev, name) != 0; }
-    if (r.name) r.w = std::max(r.w, std::min(width(canvas, XS, name), BUBBLE - 12));
+    if (r.name) r.w = std::max(r.w, std::min(width(canvas, S, name), BUBBLE - 12));
   }
   int32_t day = (int32_t)(((int64_t)m.time + s.tz * 3600) / 86400);
   int32_t before = i ? (int32_t)(((int64_t)st.msg(i - 1).time + s.tz * 3600) / 86400) : 0;
-  r.day = text::clockSet(m.time) && day != before && (i || !st.older());
+  r.day = text::known(m.time, b.now()) && day != before && (i || !st.older());
   r.w += 12;
-  r.h = r.lines * STEP + 5 + (r.metaBelow ? 11 : 0) + (r.name ? 11 : 0) + (r.day ? 15 : 0) + 3;
+  r.h = r.lines * STEP + 5 + (r.metaBelow ? 11 : 0) + (r.name ? 15 : 0) + (r.day ? 15 : 0) + 3;
   return r;
 }
 
@@ -545,10 +545,10 @@ void App::drawBubble(int i, int y, bool selected) {
   if (selected) canvas.drawRoundRect(x, y, r.w, h, 4, (uint32_t)TXT);
   else if (!m.out && text::mentions(m.text, s.name)) canvas.drawRoundRect(x, y, r.w, h, 4, (uint32_t)WARN);
   int ty = y + 2;
-  if (r.name) { put(canvas, XS, x + 6, ty + 9, name, nameColor(name), r.w - 12); ty += 11; }
+  if (r.name) { put(canvas, S, x + 6, ty + 12, name, nameColor(name), r.w - 12); ty += 15; }
   for (int k = 0; k < r.lines; k++, ty += STEP) {
-    if (r.cut && k == r.lines - 1) put(canvas, S, x + 6, ty + 11, t + l[k].at, TXT, BUBBLE - 12); // ends with dots, the details show all of it
-    else line(canvas, S, x + 6, ty + 11, t, l[k], TXT);
+    if (r.cut && k == r.lines - 1) put(canvas, S, x + 6, ty + 13, t + l[k].at, TXT, BUBBLE - 12); // ends with dots, the details show all of it
+    else line(canvas, S, x + 6, ty + 13, t, l[k], TXT);
   }
   int my = r.metaBelow ? ty + 9 : ty - 3, mx = x + r.w - 6;
   char *mark = strstr(meta, "\xE2\x9C"); // the tick is too thin in the smallest font
@@ -574,7 +574,7 @@ void App::drawChat() {
   int lines = box.empty() ? 1 : wrap(canvas, S, typed, W - 34, tl, 12), at = lines - 1;
   if (!box.empty()) while (at > 0 && box.caret() < tl[at].at) at--;
   int shown = std::min(lines, 3), firstLine = std::max(0, std::min(at - shown + 1 + (at < lines - 1 ? 1 : 0), lines - shown));
-  int inputTop = H - shown * 15 - 3, view = inputTop - TOP;
+  int inputTop = H - shown * 16 - 3, view = inputTop - TOP;
 
   int n = st.count();
   if (sel >= n) sel = n - 1;
@@ -601,18 +601,18 @@ void App::drawChat() {
   if (box.empty()) {
     const char *hint = sel >= 0 ? "Enter: details   Esc: back" : "Write a message";
     put(canvas, S, 6, H - 5, hint, DIM, W - 12);
-    if (sel < 0) canvas.fillRect(4, H - 15, 1, 12, (uint32_t)ACC);
+    if (sel < 0) canvas.fillRect(4, H - 17, 1, 14, (uint32_t)ACC);
     return;
   }
   for (int k = 0; k < shown; k++) {
     const Line &r = tl[firstLine + k];
-    int by = inputTop + 13 + k * 15;
+    int by = inputTop + 14 + k * 16;
     line(canvas, S, 6, by, typed, r, TXT);
     if (firstLine + k == at) {
       char part[200];
       size_t upTo = std::min<size_t>(box.caret() - r.at, sizeof part - 1);
       snprintf(part, sizeof part, "%.*s", (int)upTo, typed + r.at);
-      canvas.fillRect(6 + width(canvas, S, part), by - 10, 1, 12, (uint32_t)ACC);
+      canvas.fillRect(6 + width(canvas, S, part), by - 12, 1, 14, (uint32_t)ACC);
     }
   }
   int left = (int)box.limit() - (int)box.size();
@@ -636,13 +636,13 @@ void App::drawMenu() {
 void App::drawSettings() {
   static const char *N[] = { "You", "Name", "Position in announcements", "Time zone", "Date and time", "Radio", "Country", "Frequency", "Bandwidth", "Spreading factor", "Coding rate", "Power",
                              "Path hash size", "Region scope", "Screen", "Brightness", "Turn off after", "Colours", "Light up for messages", "Sound", "Volume", "Key clicks", "Phone and web",
-                             "Connection", "Wi-Fi network", "Wi-Fi password", "Web page password", "Apps over Wi-Fi", "Bluetooth PIN", "Device", "GPS", "Sleep with screen off", "Save new stations", "Battery voltage" };
+                             "Connection", "Wi-Fi network", "Wi-Fi password", "Web password", "Apps over Wi-Fi", "Bluetooth PIN", "Device", "GPS", "Sleep with screen off", "Save new stations", "Battery voltage" };
   static_assert(sizeof N / sizeof *N == (size_t)Set::COUNT, "a label for every setting");
-  header(restartNeeded ? "Settings: restart to use" : "Settings");
+  header(restartNeeded ? "Settings: restart" : "Settings");
   char t[48];
   for (int i = 0; i < 7 && setPos.top + i < (int)Set::COUNT; i++) {
     int k = setPos.top + i, y = TOP + i * 16 + 1;
-    if (isHeader((Set)k)) { put(canvas, XS, 6, y + 13, N[k], ACC); canvas.fillRect(12 + width(canvas, XS, N[k]), y + 9, W - 20 - width(canvas, XS, N[k]), 1, (uint32_t)FAINT); continue; }
+    if (isHeader((Set)k)) { put(canvas, S, 6, y + 13, N[k], ACC); canvas.fillRect(12 + width(canvas, S, N[k]), y + 8, W - 20 - width(canvas, S, N[k]), 1, (uint32_t)FAINT); continue; }
     if (k == setPos.sel) canvas.fillRect(0, y, W - 3, 16, (uint32_t)SEL);
     settingValue((Set)k, t, sizeof t);
     int w = put(canvas, S, W - 8, y + 13, t, k == setPos.sel ? TXT : DIM, 118, RIGHT);
@@ -659,9 +659,9 @@ void App::drawPick() {
     int k = pickPos.top + i, y = TOP + i * 16 + 1;
     if (k == pickPos.sel) canvas.fillRect(0, y, W - 3, 16, (uint32_t)SEL);
     pickLabel(k, t, sizeof t);
-    put(canvas, S, 10, y + 13, t, k == radio::presetOf(s.freq, s.bw, s.sf, s.cr) ? GOOD : TXT, 150);
+    int w = put(canvas, S, 10, y + 13, t, k == radio::presetOf(s.freq, s.bw, s.sf, s.cr) ? GOOD : TXT, 128);
     snprintf(t, sizeof t, "%.3f SF%u", radio::PRESETS[k].freq, radio::PRESETS[k].sf);
-    put(canvas, XS, W - 8, y + 12, t, DIM, 80, RIGHT);
+    put(canvas, S, W - 8, y + 13, t, DIM, W - 20 - w, RIGHT);
   }
   scrollbar(n, 7, pickPos.top, TOP, 7 * 16);
 }
@@ -672,16 +672,16 @@ void App::drawEdit() {
   Line l[4];
   text::drawable(t, sizeof t, editHint);
   int n = wrap(canvas, S, t, W - 16, l, 3);
-  for (int i = 0; i < n; i++) line(canvas, S, 8, 34 + i * 15, t, l[i], DIM);
-  canvas.drawRoundRect(5, 66, W - 10, 24, 4, (uint32_t)ACC);
+  for (int i = 0; i < n; i++) line(canvas, S, 8, 33 + i * 16, t, l[i], DIM);
+  canvas.drawRoundRect(5, 72, W - 10, 24, 4, (uint32_t)ACC);
   const char *from = field.c_str(); // the caret stays in view
   while (true) {
     snprintf(part, sizeof part, "%.*s", (int)(field.c_str() + field.caret() - from), from);
     if (width(canvas, M, part) <= W - 26 || from >= field.c_str() + field.caret()) break;
     from += text::charLen(from);
   }
-  put(canvas, M, 11, 83, from, TXT, W - 22);
-  canvas.fillRect(11 + width(canvas, M, part), 71, 1, 14, (uint32_t)ACC);
+  put(canvas, M, 11, 89, from, TXT, W - 22);
+  canvas.fillRect(11 + width(canvas, M, part), 77, 1, 14, (uint32_t)ACC);
   put(canvas, S, 8, H - 8, "Enter: done", DIM);
   put(canvas, S, W - 8, H - 8, "Esc: cancel", DIM, 100, RIGHT);
 }
@@ -715,12 +715,12 @@ void App::drawQr() {
   char t[120];
   Line l[4];
   text::drawable(t, sizeof t, qrTitle);
-  const Font &big = !strchr(t, ' ') && width(canvas, M, t) > W - H - 12 ? S : M; // an address stays in one piece
+  const Font &big = !strchr(t, ' ') && width(canvas, M, t) > W - H - 12 ? XS : M; // an address stays in one piece
   int n = wrap(canvas, big, t, W - H - 12, l, 4);
   for (int i = 0; i < n; i++) line(canvas, big, H + 8, 22 + i * 17, t, l[i], TXT);
   int y = 22 + n * 17 + 4;
   text::drawable(t, sizeof t, qrNote);
   Line m[6];
   n = wrap(canvas, S, t, W - H - 12, m, 6);
-  for (int i = 0; i < n; i++) line(canvas, S, H + 8, y + i * 14, t, m[i], DIM);
+  for (int i = 0; i < n; i++) line(canvas, S, H + 8, y + i * 16, t, m[i], DIM);
 }

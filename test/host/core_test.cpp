@@ -5,6 +5,7 @@
 #include "core/heard.h"
 #include "core/outbox.h"
 #include "core/presets.h"
+#include "core/netclock.h"
 #include "core/text_util.h"
 #include "core/textbox.h"
 
@@ -32,7 +33,9 @@ static void testText() {
   text::copy(b, 6, "zażółć"); SAME(b, "zaż"); // never cuts a letter in half
   text::copy(b, 5, "zażółć"); SAME(b, "zaż");
   strcpy(b, "aż"); text::dropLast(b); SAME(b, "a"); text::dropLast(b); SAME(b, ""); text::dropLast(b); SAME(b, "");
-  text::drawable(b, sizeof b, "Cześć 👋🏻 ok"); SAME(b, "Cześć (wave) ok");
+  text::drawable(b, sizeof b, "Cześć 👋🏻 ok"); SAME(b, "Czesc (wave) ok");
+  text::drawable(b, sizeof b, "ąćęłńśźż ĄĆĘŁŃŚŹŻ"); SAME(b, "acelnszz ACELNSZZ"); // the fonts have no Polish letters
+  text::drawable(b, sizeof b, "Şıřžűő ó Ж"); SAME(b, "Sirzuo ó □");
   text::drawable(b, sizeof b, "🛰🚀 x"); SAME(b, "□ x");
   text::drawable(b, sizeof b, "❤️"); SAME(b, "<3");
   text::drawable(b, sizeof b, "bad \xC5"); CHECK(strlen(b) >= 4);
@@ -286,8 +289,28 @@ static void testBox() {
   t.set("żółty"); SAME(t.c_str(), "żół");
 }
 
+static void testClock() {
+  const uint32_t T = 1798396740, DAY = 86400, WRONG = 2100848700; // 27.12.2026 18:39, and a clock in July 2036
+  { NetClock n; for (uint32_t t : { T - 7700, T - 7000, T - 840, 1718308320u, T - 360, T + DAY + 14000, T - 300, T - 60, T, T - 5 }) n.saved(t);
+    CHECK(n.start(WRONG) == T);                 // stations agree on today, one is a day ahead and one never had the time
+    CHECK(n.start(T + 600) == T + 600);         // a sensible clock stays
+    CHECK(n.start(T + 40 * DAY) == T + 40 * DAY);
+    CHECK(n.start(1715770351) == T); }          // never set
+  { NetClock n; n.saved(T); n.saved(T - 5); CHECK(n.start(WRONG) == WRONG); } // two are not enough
+  { NetClock n; for (int i = 0; i < 100; i++) n.saved(T - i * 60); CHECK(n.start(WRONG) == T); }
+  { NetClock n; CHECK(n.start(WRONG) == WRONG); }
+  uint8_t a[6] = { 1 }, b[6] = { 2 }, c[6] = { 3 }, d[6] = { 4 };
+  { NetClock n;                                 // running for 100, 160 and 400 seconds
+    CHECK(!n.heard(a, T, WRONG, 100) && !n.heard(a, T + 30, WRONG + 30, 130) && !n.heard(b, T + 60, WRONG + 60, 160)); // twice the same station
+    CHECK(!n.heard(c, T - 9000, WRONG + 90, 190));                          // disagrees
+    uint32_t t = n.heard(d, T + 320, WRONG + 300, 400); CHECK(t >= T + 290 && t <= T + 330);
+    CHECK(!n.heard(d, T + 420, t + 100, 500)); }                            // right already
+  { NetClock n; CHECK(!n.heard(a, 1718308320, T, 1) && !n.heard(b, 1718308321, T, 2) && !n.heard(c, 1718308322, T, 3)); } // clocks nobody set
+  { char t[16]; text::when(t, sizeof t, WRONG, T, 1); SAME(t, ""); CHECK(!text::known(WRONG, T) && text::known(T + 60, T) && !text::known(0, T)); }
+}
+
 int main() {
-  testText(); testHeard(); testLog(); testRest(); testStore(); testOutbox(); testBox();
+  testClock(); testText(); testHeard(); testLog(); testRest(); testStore(); testOutbox(); testBox();
   printf("%d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

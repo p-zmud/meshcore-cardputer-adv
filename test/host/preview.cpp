@@ -61,9 +61,9 @@ int main(int, char **v) {
   look.setting(Probe::Set::Preset); shot("settings_radio"); h.enter(); shot("country"); h.esc();
   look.setting(Probe::Set::Bright); shot("settings_screen"); look.setting(Probe::Set::WebKey); shot("settings_link"); look.setting(Probe::Set::Battery); shot("settings_end");
   look.setting(Probe::Set::Name); h.enter(); shot("edit_name"); h.esc(); h.esc();
-  look.menu("Open on a phone or computer"); shot("web_switch"); h.esc();
-  f.stat.link = Link::Hotspot; strcpy(f.stat.address, "192.168.4.1"); look.menu("Open on a phone or computer"); shot("web_hotspot"); h.esc();
-  f.stat.link = Link::WiFi; strcpy(f.stat.address, "192.168.1.57"); look.menu("Open on a phone or computer"); shot("web_wifi"); h.esc(); shot("status_wifi"); f.stat.link = Link::Bluetooth; f.stat.address[0] = 0;
+  look.menu("Open on phone or computer"); shot("web_switch"); h.esc();
+  f.stat.link = Link::Hotspot; strcpy(f.stat.address, "192.168.4.1"); look.menu("Open on phone or computer"); shot("web_hotspot"); h.esc();
+  f.stat.link = Link::WiFi; strcpy(f.stat.address, "192.168.1.57"); look.menu("Open on phone or computer"); shot("web_wifi"); h.esc(); shot("status_wifi"); f.stat.link = Link::Bluetooth; f.stat.address[0] = 0;
   app.toast("Marta: Are you still up there? It is getting dark", gfx::ACC); shot("toast"); f.t += 6000;
   look.menu("Power off"); shot("confirm"); h.esc();
   look.menu("Add a channel"); shot("add_channel"); h.esc();

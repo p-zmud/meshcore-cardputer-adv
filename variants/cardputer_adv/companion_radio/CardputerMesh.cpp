@@ -1,13 +1,30 @@
 #include "CardputerMesh.h"
 
 void CardputerMesh::begin() {
+  uint32_t kept = rtc_clock.getCurrentTime(); // survives a restart, but MeshCore replaces it with the time of the newest contact
   MyMesh::begin();
+  for (int i = 0; i < contactCount(); i++) _clock.saved(contactAt(i)->last_advert_timestamp);
+  rtc_clock.guess(_clock.start(std::max(kept, rtc_clock.getCurrentTime())));
+  repairContacts();
   _store.loadCustomPrefs(custom);
   if (!_store.loadUiPrefs(ui) && getNodePrefs()->buzzer_quiet) ui.volume = 0; // first start after the original firmware
   memset(_raw, 0, sizeof _raw);
   memset(_seen, 0, sizeof _seen);
   memset(_adverts, 0, sizeof _adverts);
   chats.begin();
+}
+
+/** Contacts saved while the clock was ahead would bring the wrong time back at the next start. */
+void CardputerMesh::repairContacts() {
+  uint32_t now = rtc_clock.getCurrentTime();
+  bool changed = false;
+  for (int i = 0; i < contactCount(); i++) {
+    ContactInfo *c = contactAt(i);
+    if (c->lastmod <= now + 3600) continue;
+    c->lastmod = std::min(c->last_advert_timestamp, now);
+    changed = true;
+  }
+  if (changed) _store.saveContacts(this, [](const ContactInfo &x) { return x.type != ADV_TYPE_NONE; });
 }
 
 void CardputerMesh::savePrefs() {
@@ -139,6 +156,14 @@ void CardputerMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh
 
 void CardputerMesh::onDiscoveredContact(ContactInfo &contact, bool is_new, uint8_t path_len, const uint8_t *path) {
   MyMesh::onDiscoveredContact(contact, is_new, path_len, path);
+  if (path && !rtc_clock.known) {
+    uint32_t t = _clock.heard(contact.id.pub_key, contact.last_advert_timestamp, rtc_clock.getCurrentTime(), esp_timer_get_time() / 1000000);
+    if (t) {
+      rtc_clock.guess(t);
+      contact.lastmod = std::min(contact.lastmod, t);
+      repairContacts();
+    }
+  }
   if (path && mesh::Packet::isValidPathLen(path_len)) {
     Advert *a = &_adverts[0];
     for (auto &x : _adverts) {

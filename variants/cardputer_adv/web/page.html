@@ -388,7 +388,7 @@ async function poll(){
     const s=S.state=await api('/api/state');misses=0;
     $('name').textContent=s.name;$('info').className='';
     $('info').textContent=`${s.battery} %${s.app?' · app connected':''} · ${s.radio.freq} MHz SF${s.radio.sf}`;
-    if(!s.clock&&!S.set){S.set=true;api('/api/do',{do:'clock',time:Math.floor(Date.now()/1e3)}).catch(()=>{})}
+    if((!s.clock||Math.abs(s.now-Date.now()/1e3)>600)&&!S.set){S.set=true;api('/api/do',{do:'clock',time:Math.floor(Date.now()/1e3)}).catch(()=>{})}
     tabs();if(S.tab==='chats')list();
     if(S.chat&&S.rev!==s.rev)await loadChat();
     const c=S.chat&&s.chats.find(c=>c.id===S.chat);if(c&&S.msgs.length&&!!c.muted!==S.quiet)chat($('title').textContent); // muted on the device

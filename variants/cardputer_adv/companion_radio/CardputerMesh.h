@@ -2,6 +2,7 @@
 
 #include "CardputerDataStore.h"
 #include "core/heard.h"
+#include "core/netclock.h"
 #include "core/outbox.h"
 #include "ui/Backend.h"
 
@@ -108,6 +109,8 @@ private:
   struct Seen { uint8_t key[4]; uint32_t sent, text; } _seen[10]; // messages, a sender repeats them until confirmed
   int _nextSeen = 0;
   Advert _adverts[24];
+  NetClock _clock;
+  void repairContacts();
 
   uint32_t _lastRx = 0, _discoverTag = 0, _traceTag = 0, _traceAt = 0, _loginUntil = 0;
   uint8_t _loginKey[32];

@@ -112,12 +112,14 @@ void App::buildRows() {
   uint32_t rev = st.rev() * 2654435761u; // of the messages and of the list of channels
   auto mix = [&](const void *d, size_t n) { while (n--) rev = (rev ^ ((const uint8_t *)d)[n]) * 16777619u; };
   for (int i = 0; i < b.channelSlots(); i++) if (b.channel(i, ch)) { mix(&i, sizeof i); mix(ch.secret, 16); mix(ch.name, strlen(ch.name)); }
+  uint32_t now = b.now(), day = now / 86400;
+  mix(&day, sizeof day); // which times can be true
   if (rowsRev == rev && rowCount) return;
   rowsRev = rev;
   uint32_t key[MAXROWS], tie[MAXROWS];
   rowCount = 0;
   auto put = [&](int16_t ref, const chat::Chat *c) {
-    uint32_t t = c && text::clockSet(c->time) ? c->time : 0, o = c ? c->touched : 0;
+    uint32_t t = c && text::known(c->time, now) ? c->time : 0, o = c ? c->touched : 0;
     if (rowCount == MAXROWS) return;
     int j = rowCount++;
     while (j && (t > key[j - 1] || (t == key[j - 1] && o > tie[j - 1]))) { rows[j] = rows[j - 1]; key[j] = key[j - 1]; tie[j] = tie[j - 1]; j--; }
@@ -253,8 +255,8 @@ void App::key(const KeyInput &k) {
     }
     case Page::Live: return;
     case Page::Status:
-      if (key == ARROW_UP) textScroll = std::max(0, textScroll - 15);
-      if (key == ARROW_DOWN) textScroll += 15;
+      if (key == ARROW_UP) textScroll = std::max(0, textScroll - 16);
+      if (key == ARROW_DOWN) textScroll += 16;
       if (enter) run(Do::ShowQr);
       return;
 
@@ -299,8 +301,8 @@ void App::key(const KeyInput &k) {
     case Page::Message:
     case Page::Node:
       refreshActions(); // the menu uses the same list
-      if (key == ARROW_UP) textScroll = std::max(0, textScroll - 14);
-      else if (key == ARROW_DOWN) textScroll += 14;
+      if (key == ARROW_UP) textScroll = std::max(0, textScroll - 16);
+      else if (key == ARROW_DOWN) textScroll += 16;
       else if (itemCount && (left || right || key == KEY_TAB)) action = (action + (left ? itemCount - 1 : 1)) % itemCount;
       else if (enter && action < itemCount) run(items[action].what);
       return;
@@ -485,7 +487,7 @@ void App::openMenu() {
   add("Announce me nearby only", Do::AdvertNear);
   add("Add a channel", Do::AddChannel);
   add("Show my contact (QR)", Do::ShowQr);
-  add("Open on a phone or computer", Do::WebPage);
+  add("Open on phone or computer", Do::WebPage);
   add("Settings", Do::OpenSettings);
   add("Restart", Do::Restart);
   add("Power off", Do::PowerOff);

@@ -47,16 +47,22 @@ inline void dropLast(char *s) {
   s[n] = 0;
 }
 
-/** Characters present in view/fonts.cpp. Keep in step with tools/make_fonts.py. */
+/** Characters present in ui/fonts.cpp. Keep in step with tools/make_fonts.py. */
 inline bool inFont(uint32_t u) {
-  static const uint16_t R[][2] = { { 0x20, 0x7E },     { 0xA0, 0x17F },    { 0x218, 0x21B },   { 0x370, 0x3FF },
-                                   { 0x400, 0x45F },   { 0x490, 0x491 },   { 0x2010, 0x2027 }, { 0x2030, 0x203A },
-                                   { 0x20AC, 0x20AC }, { 0x2190, 0x2193 }, { 0x25A1, 0x25A1 }, { 0x2605, 0x2605 },
-                                   { 0x2713, 0x2713 }, { 0x2717, 0x2717 } };
+  static const uint16_t R[][2] = { { 0x20, 0x7E },     { 0xA0, 0xFF },     { 0x2010, 0x2027 }, { 0x2030, 0x203A }, { 0x20AC, 0x20AC },
+                                   { 0x2190, 0x2193 }, { 0x25A1, 0x25A1 }, { 0x2605, 0x2605 }, { 0x2713, 0x2713 }, { 0x2717, 0x2717 } };
   for (auto &r : R) {
     if (u >= r[0] && u <= r[1]) return true;
   }
   return false;
+}
+
+/** The plain letter under a Polish, Czech, Turkish... one, or 0. */
+inline char plainLetter(uint32_t u) {
+  static const char P[] = "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiIiJjKkkLlLlLlLlLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+  static_assert(sizeof P == 0x80 + 1, "U+0100 to U+017F");
+  if (u >= 0x100 && u < 0x180) return P[u - 0x100];
+  return u >= 0x218 && u <= 0x21B ? "SsTt"[u - 0x218] : 0;
 }
 
 inline const char *emojiText(uint32_t u) {
@@ -99,6 +105,9 @@ inline void drawable(char *dst, size_t size, const char *src) {
       memcpy(one, src, l);
       put = one;
       box = false;
+    } else if ((one[0] = plainLetter(u))) {
+      put = one;
+      box = false;
     } else if (u == '\n' || u == '\r' || u == '\t') {
       put = " ";
       box = false;
@@ -132,10 +141,12 @@ inline void age(char *b, size_t n, uint32_t s) {
 /** Before this date the clock has clearly not been set. */
 constexpr uint32_t CLOCK_OK = 1767225600; // 2026-01-01
 inline bool clockSet(uint32_t t) { return t >= CLOCK_OK - 86400u * 365; }
+/** False for a time saved while the clock was wrong. */
+inline bool known(uint32_t t, uint32_t now) { return clockSet(t) && (t <= now || t - now <= 86400); }
 
-/** "14:05" today, "Mon 14:05" this week, "27.12" earlier. Empty when the clock was not set. */
+/** "14:05" today, "Mon 14:05" this week, "27.12" earlier. Empty when the clock was wrong. */
 inline void when(char *b, size_t n, uint32_t t, uint32_t now, int tzHours, bool withDay = true) {
-  if (!clockSet(t)) { b[0] = 0; return; }
+  if (!known(t, now)) { b[0] = 0; return; }
   int64_t local = (int64_t)t + tzHours * 3600, today = ((int64_t)now + tzHours * 3600) / 86400;
   int64_t day = local / 86400;
   unsigned m = (unsigned)(local % 86400 / 60);
