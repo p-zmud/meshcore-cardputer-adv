@@ -344,7 +344,12 @@ void CardputerUITask::apply(const Settings &s, bool save) {
   p.wifi_enabled = s.link == Link::WiFi;
   text::copy(p.wifi_ssid, sizeof p.wifi_ssid, s.ssid);
   text::copy(p.wifi_pwd, sizeof p.wifi_pwd, s.password);
-  text::copy(u.hotspotKey, sizeof u.hotspotKey, s.webKey);
+  if (strcmp(u.hotspotKey, s.webKey)) {
+    text::copy(u.hotspotKey, sizeof u.hotspotKey, s.webKey);
+    uint8_t cookie[16];
+    random(cookie, sizeof cookie);
+    if (web) web->changeKey(u.hotspotKey, cookie);
+  }
   u.apps = s.apps;
   p.ble_pin = s.pin;
   if (p.gps_enabled != s.gps) {

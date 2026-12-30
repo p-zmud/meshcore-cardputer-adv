@@ -248,7 +248,7 @@ Chats, stations, signals, live packets and all settings are there. The page come
 **Who can get in**
 
 - Nothing is reachable until you switch Wi-Fi or the hotspot on.
-- The password is random and made on the first start. You see it next to the QR code and can change it in the settings. After five wrong tries that visitor has to wait half a minute.
+- The password is random and made on the first start. You see it next to the QR code and can change it in the settings. A new one works at once: everybody else has to log in again, and on the hotspot join it again. After five wrong tries that visitor has to wait half a minute.
 - The page uses plain HTTP, like most devices at home. Somebody who can listen in on your Wi-Fi can read along, so use the hotspot or a network you trust, and never forward the port to the internet.
 - **Apps over Wi-Fi** lets MeshCore apps connect to port 5000. They have no way to send a password, so on your Wi-Fi it is off until you switch it on. On the hotspot it is always on.
 - Wi-Fi passwords, messages and your private key are on the SD card without encryption.

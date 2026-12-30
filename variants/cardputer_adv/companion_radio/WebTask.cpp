@@ -52,7 +52,15 @@ bool WebTask::begin(Link l, const Settings &s, const uint8_t *key, const uint8_t
 
 void WebTask::loop() {
   if (link == Link::Bluetooth) return;
-  if (link == Link::Hotspot) { dns.processNextRequest(); return; }
+  if (link == Link::Hotspot) {
+    dns.processNextRequest();
+    if (hotspotAt && (int32_t)(millis() - hotspotAt) >= 0) {
+      hotspotAt = 0;
+      WiFi.softAP(ap, webKey, 6, 0, 4);
+      esp_wifi_deauth_sta(0); // everybody
+    }
+    return;
+  }
   uint32_t t = millis();
   if (t - checkAt < 500) return;
   checkAt = t;
@@ -71,6 +79,12 @@ void WebTask::loop() {
     else if (t - joinAt > 20000) state = Wifi::NoAnswer;
   }
   if (!searching && ssid[0] && (int32_t)(t - retryAt) >= 0) { WiFi.reconnect(); retryAt = t + 10000; }
+}
+
+void WebTask::changeKey(const char *key, const uint8_t random[16]) {
+  text::copy(webKey, sizeof webKey, key);
+  guard.begin(random);
+  hotspotAt = (millis() + 1500) | 1; // after the answer to the page that asked for it
 }
 
 // ------------------------------------------------------------------ networks
@@ -226,8 +240,9 @@ esp_err_t WebTask::answer(httpd_req_t *r) {
   if (post && !strcmp(path, "/api/login")) {
     char given[20];
     uint32_t t = millis(), who = visitor(r);
-    if (web::param(body, "password", given, sizeof given) && guard.login(given, webKey, t, who)) {
-      snprintf(v, sizeof v, "mc=%s; HttpOnly; SameSite=Strict; Path=/", guard.cookie());
+    bool ok;
+    { Locked l(lock); if ((ok = web::param(body, "password", given, sizeof given) && guard.login(given, webKey, t, who))) snprintf(v, sizeof v, "mc=%s; HttpOnly; SameSite=Strict; Path=/", guard.cookie()); }
+    if (ok) {
       httpd_resp_set_hdr(r, "Set-Cookie", v);
       return httpd_resp_sendstr(r, "ok");
     }
@@ -235,13 +250,23 @@ esp_err_t WebTask::answer(httpd_req_t *r) {
   }
   if (!own) { // whoever is on the hotspot has already given the password
     size_t size = sizeof v;
-    if (httpd_req_get_cookie_val(r, "mc", v, &size) != ESP_OK || !guard.knows(v)) return refuse(r, "401 Unauthorized", "Password needed");
+    bool ok = httpd_req_get_cookie_val(r, "mc", v, &size) == ESP_OK;
+    if (ok) { Locked l(lock); ok = guard.knows(v); }
+    if (!ok) return refuse(r, "401 Unauthorized", "Password needed");
   }
 
   if (post) {
     if (strcmp(path, "/api/do")) return refuse(r, "404 Not Found", "Nothing here");
     const char *wrong;
-    { Locked l(lock); wrong = api->act(body); }
+    {
+      Locked l(lock);
+      char before[33];
+      strcpy(before, guard.cookie());
+      wrong = api->act(body);
+      v[0] = 0;
+      if (strcmp(before, guard.cookie())) snprintf(v, sizeof v, "mc=%s; HttpOnly; SameSite=Strict; Path=/", guard.cookie());
+    }
+    if (v[0]) httpd_resp_set_hdr(r, "Set-Cookie", v); // whoever changed the password stays logged in
     memset(body, 0, sizeof body); // it may have held a password
     return wrong ? refuse(r, "400 Bad Request", wrong) : httpd_resp_sendstr(r, "ok");
   }

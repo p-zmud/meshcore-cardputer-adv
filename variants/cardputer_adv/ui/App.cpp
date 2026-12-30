@@ -727,7 +727,7 @@ void App::watchJoining() {
     text::copy(s.password, sizeof s.password, netPassword);
     s.link = Link::WiFi;
     b.apply(s, true);
-    unsaved = restartNeeded = false;
+    unsaved = false;
     if (here) { pop(); showWebPage(); } else toast("Connected to Wi-Fi", gfx::GOOD);
   } else {
     if (here && w == Wifi::BadPassword) askWifiPassword();
@@ -828,7 +828,7 @@ void App::editDone() {
     case Set::Freq: ok = number(t, 860, 928, v); if (ok) s.freq = v; break;
     case Set::Scope: text::copy(s.scope, sizeof s.scope, t[0] == '#' ? t + 1 : t); break;
     case Set::Password: ok = field.empty() || field.size() >= 8; if (ok) { text::copy(s.password, sizeof s.password, t); restartNeeded = true; } break;
-    case Set::WebKey: ok = field.size() >= 8; for (const char *p = t; *p; p++) ok &= *p > 32 && *p < 127; if (ok) { text::copy(s.webKey, sizeof s.webKey, t); restartNeeded = true; } break;
+    case Set::WebKey: ok = field.size() >= 8; for (const char *p = t; *p; p++) ok &= *p > 32 && *p < 127; if (ok) text::copy(s.webKey, sizeof s.webKey, t); break;
     case Set::Pin: ok = number(t, 0, 999999, v) && (v == 0 || field.size() == 6) && t[0] != '-'; if (ok) { s.pin = strtoul(t, nullptr, 10); restartNeeded = true; } break;
     case Set::Battery: ok = number(t, 3000, 4400, v) && b.calibrateBattery((uint16_t)v); break;
     case Set::Clock: {
@@ -846,6 +846,12 @@ void App::editDone() {
   if (!ok) { toast("That does not look right", gfx::BAD); return; }
   settingChanged();
   pop();
+  if (editing == Set::WebKey) { // works at once
+    Status st;
+    b.status(st);
+    if (st.link == Link::Hotspot) toast("Join the hotspot again with the new password", gfx::GOOD, 5000);
+    else if (st.link == Link::WiFi) toast("Log in again with the new password", gfx::GOOD, 5000);
+  }
 }
 
 // ------------------------------------------------------------------ settings

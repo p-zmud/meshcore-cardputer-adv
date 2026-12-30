@@ -356,7 +356,7 @@ const SET=[['You',['name','Name','text','Everybody on the mesh sees it'],['posit
  ['Screen and sound',['brightness','Brightness','pick',to(1,10)],['off','Screen off after','pick',OFF],['light','Light colours','check'],['wake','Light up for messages','check'],['volume','Volume','pick',to(0,10)],['clicks','Key clicks','check']],
  ['Phone and web',['link','Connection','pick',[[0,'Bluetooth'],[1,'Wi-Fi'],[2,'Own hotspot']],'This page works with Wi-Fi and hotspot'],['ssid','Wi-Fi network','text'],['password','Wi-Fi password','password','Stored on the card without encryption'],['webkey','Password of this page and of the hotspot','password','8 to 16 characters'],['apps','MeshCore apps over Wi-Fi','check','They connect to port 5000 without a password']],
  ['Device',['gps','GPS','check'],['sleep','Sleep with screen off','check'],['autoadd','Save new stations','check']]];
-const NEEDS=['link','ssid','password','webkey','apps'];
+const NEEDS=['link','ssid','password','apps'];
 let conf=null;
 async function loadSettings(){head('Settings');$('body').replaceChildren(el('p',{class:'empty'},'Loading...'));try{conf=await api('/api/settings')}catch(e){return}if(S.tab==='settings')settings()}
 function settings(){
@@ -372,7 +372,7 @@ function settings(){
     else i=el('input',{type:kind==='password'?'password':'text',inputMode:kind==='number'?'decimal':'text',autocomplete:kind==='password'?'new-password':'off',value:kind==='password'?'':conf[k],placeholder:k==='password'&&conf.has_password?'unchanged':k==='webkey'?'unchanged':'',oninput:()=>{if(kind==='password'&&!i.value){delete now[k];mark()}else change(k,i.value.replace(',',kind==='number'?'.':','))}});
     inputs[k]=i;return el('label',{class:'set'},el('span',null,label,note?el('small',null,note):null),i)};
   save.onclick=async()=>{const again=NEEDS.some(k=>k in now);save.disabled=true;
-    if(!await act({do:'settings',...now},'Saved')){mark();return}
+    if(!await act({do:'settings',...now},'webkey'in now&&conf.link===2?'Saved. Join the hotspot again with the new password':'Saved')){mark();return}
     await loadSettings();if(again&&confirm('The new connection works after a restart. Restart now?'))act({do:'restart'},'Restarting...')};
   head('Settings',save,el('button',{onclick:()=>confirm('Restart the Cardputer?')&&act({do:'restart'},'Restarting...')},'Restart'));
   $('body').replaceChildren(...SET.map(([t,...f])=>el('div',{class:'card'},el('h2',null,t),f.map(field))));

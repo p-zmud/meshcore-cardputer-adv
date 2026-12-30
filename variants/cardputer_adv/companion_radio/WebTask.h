@@ -19,6 +19,8 @@ public:
   bool network(int i, Network &n) const { if (i < 0 || i >= found) return false; n = nets[i]; return true; }
   void join(const char *name, const char *password);
   Wifi wifi() const { return state; }
+  /** A new password for the page and the hotspot. Everybody has to log in again. The main loop or a request holds the lock. */
+  void changeKey(const char *key, const uint8_t random[16]);
   const char *address() const { return addr; }
   const char *hotspot() const { return ap; }
   const char *key() const { return webKey; }
@@ -36,7 +38,7 @@ private:
   int found = 0, tries = 0;
   bool searching = false, started = false;
   Wifi state = Wifi::Idle;
-  uint32_t joinAt = 0, searchAt = 0;
+  uint32_t joinAt = 0, searchAt = 0, hotspotAt = 0;
   volatile bool up = false;    // set by the task of the Wi-Fi events
   volatile uint8_t reason = 0; // of the last failed attempt
   void search();

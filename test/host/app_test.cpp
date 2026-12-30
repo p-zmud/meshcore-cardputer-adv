@@ -103,6 +103,18 @@ static void testWebPage() {
   delete w;
 }
 
+static void testWebKey() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
+  auto change = [&](const char *key) { p.openSettings(); p.setting(Set::WebKey); h.enter(); h.back(20); h.type(key); h.enter(); };
+  change("new-pass-1"); SAME(f.set.webKey, "new-pass-1"); SAME(p.toast(), ""); h.esc(); CHECK(p.page() == Page::Chats && w->did("save")); // no restart needed
+  f.stat.link = Link::Hotspot; change("new-pass-2"); CHECK(strstr(p.toast(), "hotspot")); h.esc(); CHECK(p.page() == Page::Chats);
+  // choosing a network does not swallow the question about another change
+  f.stat.link = Link::WiFi; f.nets = { { "Cafe", -66, true } }; change("new-pass-3"); CHECK(strstr(p.toast(), "Log in"));
+  p.setting(Set::Apps); h.right(); p.setting(Set::Ssid); h.enter(); f.searching = false; h.enter(); f.wlan = Wifi::On; strcpy(f.stat.address, "192.168.1.57"); f.t += 600; w->app.tick();
+  CHECK(p.page() == Page::Qr); SAME(f.set.webKey, "new-pass-3"); h.esc(); CHECK(p.page() == Page::Settings); h.esc(); CHECK(p.page() == Page::Confirm);
+  delete w;
+}
+
 static void testWifi() {
   auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
   auto tick = [&] { f.t += 600; w->app.tick(); };
@@ -404,7 +416,7 @@ static void testEmoji() {
 }
 
 int main() {
-  testEmoji(); testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testRemove(); testLegend(); testSettings(); testWebPage(); testWifi(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
+  testEmoji(); testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testRemove(); testLegend(); testSettings(); testWebPage(); testWebKey(); testWifi(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
   printf("app and web: %d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }
