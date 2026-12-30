@@ -77,10 +77,10 @@ void CardputerUITask::loop() {
     uint32_t idle = millis() - lastTouch, off = u.screenOff * 1000u; // not t: a key may have come after it
     if (idle >= off) {
       display.turnOff();
-      board.getSpeaker()->sleep();
       display_on = false;
     } else if (!dimmed && idle + 5000 >= off) { display.brightness(0); dimmed = true; }
   }
+  if (speakerOn && !display_on && !playing()) { board.getSpeaker()->sleep(); speakerOn = false; } // also after a sound in the dark
   if (display_on && t - drawn >= 30 && app.tick()) { display.push(app.canvas); drawn = millis(); }
 
   if (restartAt && (int32_t)(t - restartAt) >= 0) {
@@ -217,7 +217,7 @@ void CardputerUITask::sound(Sound s) {
   if (!v || the_mesh_cp.getNodePrefs()->buzzer_quiet) return; // a phone can silence it too
   float loud = v * v / 100.0f; // even steps for the ear
   auto *sp = board.getSpeaker();
-  auto tone = [&](int hz, int length, float part) { sp->queueTone(hz, length, loud * part); soundAt = millis(); soundFor = length + 300; };
+  auto tone = [&](int hz, int length, float part) { sp->queueTone(hz, length, loud * part); soundAt = millis(); soundFor = length + 300; speakerOn = true; };
   switch (s) {
     case Sound::Key: tone(3200, 12, 0.25f); break;
     case Sound::Message: tone(1760, 70, 0.8f); tone(2349, 90, 0.8f); break;

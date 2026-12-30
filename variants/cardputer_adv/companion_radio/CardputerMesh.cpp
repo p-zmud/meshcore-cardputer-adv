@@ -165,8 +165,15 @@ void CardputerMesh::receive(bool channel, const uint8_t *key, const char *title,
     memcpy(m.via, pkt->path, std::min<size_t>(sizeof m.via, m.hashSize * m.hops));
   }
   bool mention = text::mentions(m.text, getNodePrefs()->node_name);
-  chats.add(channel, key, m, _ui.showing(channel, key), mention);
+  bool ok = chats.add(channel, key, m, _ui.showing(channel, key), mention);
   _ui.arrived(channel, key, title, m.text, mention);
+  saved(ok, false);
+}
+/** Says when messages get lost: always to whoever writes one, for received ones once a minute. */
+void CardputerMesh::saved(bool ok, bool sent) {
+  if (ok || (!sent && _lostAt && millis() - _lostAt < 60000)) return;
+  _lostAt = millis() | 1;
+  _ui.notSaved();
 }
 
 void CardputerMesh::onMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sent, const char *msg) {
@@ -240,7 +247,7 @@ bool CardputerMesh::sendDirect(const uint8_t key[32], const char *msg) {
   m.out = true;
   m.time = getRTCClock()->getCurrentTime();
   m.state = chat::State::Sent;
-  chats.add(false, key, m, true);
+  saved(chats.add(false, key, m, true), true);
   if (!_outbox.send(key, m.id, t, msg, millis())) chats.failed(key, m.id);
   _ui.changed();
   return true;
@@ -298,7 +305,7 @@ bool CardputerMesh::sendChannel(int slot, const char *msg) {
   bool ok = sendGroupMessage(getRTCClock()->getCurrentTimeUnique(), d.channel, getNodePrefs()->node_name, msg, strlen(msg));
   _sendingId = 0;
   if (!ok) return false;
-  chats.add(true, d.channel.secret, m, true);
+  saved(chats.add(true, d.channel.secret, m, true), true);
   _ui.changed();
   return true;
 }

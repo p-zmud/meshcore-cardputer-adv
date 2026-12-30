@@ -122,7 +122,7 @@ public:
   virtual bool sendDirect(const uint8_t *key, const char *text) = 0;
   virtual bool sendChannel(int slot, const char *text) = 0;
   virtual bool sending(uint16_t id, uint8_t &attempt, uint8_t &total) = 0;
-  virtual void cancelSending() = 0;
+  virtual bool cancelSending(const uint8_t *key) = 0; // to this contact; false: nothing was on its way
   virtual void dropSending(const uint8_t *key) = 0; // only to this station, without a trace
   virtual bool sendAdvert(bool flood) = 0;
   virtual bool discover() = 0;

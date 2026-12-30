@@ -58,7 +58,7 @@ There are five screens: **Chats, Nodes, Heard, Live, Status**. The small squares
 | `↑` in a chat | Chooses a message, `Enter` shows its details, reply or send again |
 | `Fn` + arrows in a chat | Moves when you have already typed something |
 | Letters in Nodes | Search. To begin with an h, press `Shift` + `H` |
-| `Ctrl` + `T` | Stops sending |
+| `Ctrl` + `T` | Stops sending to this contact |
 | `Ctrl` + `↑` | Brings the last sent text back |
 | `Alt` + a c e l n o s x z | ą ć ę ł ń ó ś ź ż, with `Shift` the capitals |
 | `Ctrl` + `Space` | Second keyboard layout, if there is one on the card |
@@ -118,7 +118,7 @@ Only messages to one person or room are confirmed. In a channel `↑` with a num
 | <img src="images/legend/tab_unread.png" alt="tab unread"> | Unread messages in Chats |
 | <img src="images/legend/gps.png" alt="gps"> <img src="images/legend/gps_searching.png" alt="gps searching"> | GPS: position known, still searching |
 | <img src="images/legend/mute.png" alt="mute"> | Sound is off |
-| <img src="images/legend/moon.png" alt="moon"> | Sleeps while the screen is off, to save the battery |
+| <img src="images/legend/moon.png" alt="moon"> | Sleeps while the screen is off and no phone is connected, to save the battery |
 | <img src="images/legend/phone.png" alt="phone"> | A phone is connected over Bluetooth |
 | <img src="images/legend/wifi.png" alt="wifi"> | Wi-Fi or the hotspot is ready |
 | <img src="images/legend/wifi_app.png" alt="wifi app"> | An app is connected over it |

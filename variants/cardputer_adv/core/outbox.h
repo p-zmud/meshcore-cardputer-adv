@@ -87,8 +87,11 @@ public:
     }
   }
 
-  void cancel(uint32_t now) {
-    for (auto &m : q) if (m.used && m.active) giveUp(m, now);
+  /** Stops what is on its way to one station. False when there was nothing. */
+  bool cancel(const uint8_t key[32], uint32_t now) {
+    bool any = false;
+    for (auto &m : q) if (m.used && m.active && !memcmp(m.key, key, 32)) { giveUp(m, now); any = true; }
+    return any;
   }
   /** Forgets everything on its way to one station, its conversation is being removed. */
   void drop(const uint8_t key[32]) {

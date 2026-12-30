@@ -6,6 +6,8 @@ First version of the fork, based on MultiMote's 2026.10.1 with MeshCore 1.18.0.
 * Messages keep their state, signal, route and the stations that relayed them, also after a restart
 * Writing goes on while a message is being sent, up to 4 wait their turn
 * A confirmation that comes late counts, the message is not sent again
+* A message that was on its way when the Cardputer went off is shown as not delivered
+* A warning when the card is full or pulled out and messages cannot be saved
 * Heard: stations received directly, with signal and whether they hear you
 * Ping shows the signal of every hop and works with 1, 2 and 3 byte path hashes
 * Contacts: sorting by distance, filters, stars, delete, route with names

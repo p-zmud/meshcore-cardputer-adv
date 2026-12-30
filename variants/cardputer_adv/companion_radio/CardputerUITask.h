@@ -17,7 +17,7 @@ public:
   void begin(Link running, const uint8_t entropy[32]);
   void loop();
   bool screenOff() const { return !display_on; }
-  bool quiet() const { return !display_on && !restartAt && !playing(); }
+  bool quiet() const { return !display_on && !restartAt && !speakerOn; }
   void random(uint8_t *dst, size_t n);
   uint32_t pin = 0;
   volatile uint32_t webStack = 0; // what the web server never used of its stack
@@ -29,6 +29,7 @@ public:
   bool showing(bool channel, const uint8_t *key) override { return display_on && app.showsChat(channel, key); }
   void arrived(bool channel, const uint8_t *key, const char *title, const char *text, bool mention) override;
   void delivered() override { sound(Sound::Good); }
+  void notSaved() override { app.toast("The card cannot be written. New messages are not kept", gfx::BAD, 8000); }
   void loginResult(bool ok, bool answered) override;
   void changed() override { app.changed(); }
 
@@ -53,7 +54,7 @@ public:
   bool sendDirect(const uint8_t *key, const char *text) override { return the_mesh_cp.sendDirect(key, text); }
   bool sendChannel(int slot, const char *text) override { return the_mesh_cp.sendChannel(slot, text); }
   bool sending(uint16_t id, uint8_t &attempt, uint8_t &total) override { return the_mesh_cp.sending(id, attempt, total); }
-  void cancelSending() override { the_mesh_cp.cancelSending(); }
+  bool cancelSending(const uint8_t *key) override { return the_mesh_cp.cancelSending(key); }
   void dropSending(const uint8_t *key) override { the_mesh_cp.dropSending(key); }
   bool sendAdvert(bool flood) override { return the_mesh_cp.sendAdvert(flood); }
   bool discover() override { return the_mesh_cp.discover(); }
@@ -83,6 +84,7 @@ private:
   uint32_t lastTouch = 0, restartAt = 0, batteryAt = 0, refreshAt = 0, logAt = 0;
   bool wifiOn = false;
   uint32_t soundAt = 0, soundFor = 0;
+  bool speakerOn = true;
   float batteryMv = 0;
   Link link = Link::Bluetooth;
   uint8_t pool[32] = { 0 };

@@ -27,6 +27,7 @@ struct Sink {
   std::vector<chat::Message> v;
   chat::Message *add() { v.emplace_back(); v.back().clear(); return &v.back(); }
   void seen() {}
+  void settled(uint16_t) {}
   chat::Message *byId(uint16_t id) { for (auto &m : v) if (m.id == id) return &m; return nullptr; }
 };
 
@@ -141,6 +142,24 @@ static void testLog() {
   std::string big(1000, 'x'); big = "<< " + big + "\n<< next\n";
   r2.feed(big.data(), big.size());
   CHECK(s2.v.size() == 4 && strlen(s2.v[2].text) == chat::TEXT_MAX - 1); SAME(s2.v[3].text, "next");
+}
+
+/** A route longer than what is kept of it must not come back as stations that do not exist. */
+static void testLongRoute() {
+  char b[320];
+  for (int size = 1; size <= 4; size++) {
+    Sink s; chat::Reader<Sink> r(s);
+    chat::Message m; m.clear();
+    strcpy(m.text, "far"); m.time = 5; m.id = 8; m.hashSize = size; m.hops = 25;
+    for (int i = 0; i < chat::VIA_MAX; i++) m.via[i] = i + 1;
+    r.feed(b, chat::format(b, sizeof b, m));
+    int kept = chat::VIA_MAX / size * size;
+    CHECK(s.v.size() == 1 && s.v[0].hops == 25 && s.v[0].hashSize == size && !memcmp(s.v[0].via, m.via, kept));
+  }
+  Sink s; chat::Reader<Sink> r(s);
+  const char *old = "#5,8,0,-90,3,9,-\n<< far\n#5,8,0,-90,2,0,-\n<< near\n"; // before that nothing was kept of such a route
+  r.feed(old, strlen(old));
+  CHECK(s.v.size() == 2 && s.v[0].hops == 9 && !s.v[0].hashSize && s.v[1].hashSize == 2 && !s.v[1].hops);
 }
 
 static void testRest() {
@@ -258,6 +277,33 @@ static void testStore() {
   uint8_t k[32] = { 1, 0 }; CHECK(!o.find(false, k) && !o.find(false, K)); k[1] = Store::CHATS + 4; CHECK(o.find(false, k));
 }
 
+/** What was still on its way when the device went off will never be tried again. */
+static void testInterrupted() {
+  using namespace chat;
+  MemFiles fs;
+  uint8_t A[32] = { 1 }, B[32] = { 2 }, C[32] = { 3 };
+  static Store s(fs, "/c", "/d");
+  s.add(false, A, text_("one", true, 11, 1000), true);
+  s.add(false, A, text_("two", true, 12, 1001), true);
+  s.add(false, A, text_("three", true, 13, 1002), true);
+  s.delivered(A, 12, 500); // the answers come in any order
+  uint8_t h[] = { 0x33, 0xC6 };
+  s.repeated(false, A, 13, h, 2);
+  s.add(false, B, text_("done", true, 14, 1003), true); s.delivered(B, 14, 500);
+  s.add(false, B, text_("ok", false, 1, 1004), true);
+  s.add(true, C, text_("to all", true, 15, 1005), true); // nobody confirms these
+  auto check = [&](Store &r) {
+    r.begin();
+    CHECK(r.find(false, A)->state == State::Failed && r.find(true, C)->state == State::Sent && r.find(false, B)->state == State::None);
+    r.open(false, A);
+    CHECK(r.count() == 3 && r.msg(0).state == State::Failed && r.msg(1).state == State::Delivered && r.msg(2).state == State::Failed && r.msg(2).hops == 1);
+    r.open(true, C); CHECK(r.msg(0).state == State::Sent);
+  };
+  { static Store r(fs, "/c", "/d"); check(r); }
+  auto after = fs.f;
+  { static Store r(fs, "/c", "/d"); check(r); CHECK(fs.f == after); } // written down once
+}
+
 struct Net : OutboxHost {
   bool route = true, up = true; uint32_t code = 100, wait = 3000; int sent = 0; std::vector<chat::State> log; uint32_t rtt = 0;
   bool transmit(const Outgoing &, uint32_t &a, uint32_t &w) override { if (!up) return false; sent++; a = code++; w = wait; return true; }
@@ -314,7 +360,8 @@ static void testOutbox() {
     CHECK(o.ack(105, 130000) && n.log.back() == chat::State::Delivered); }          // late is better than never
   { Net n; n.wait = 20000; Outbox o(n); o.send(k, 5, 1, "hi", 0); o.loop(20000); CHECK(n.sent == 1); o.loop(21500); CHECK(n.sent == 2); } // long routes get more time
   { Net n; Outbox o(n); uint8_t other[32] = { 0xEE }; o.send(k, 1, 1, "x", 0); o.send(other, 2, 1, "y", 0); o.drop(k); CHECK(!o.find(1) && o.find(2)); } // only one conversation goes
-  { Net n; Outbox o(n); for (int i = 0; i < 4; i++) CHECK(o.send(k, i + 1, 1, "x", i)); CHECK(!o.send(k, 9, 1, "x", 9)); o.cancel(10); CHECK(!o.busy() && o.send(k, 9, 1, "x", 11)); }
+  { Net n; Outbox o(n); for (int i = 0; i < 4; i++) CHECK(o.send(k, i + 1, 1, "x", i)); CHECK(!o.send(k, 9, 1, "x", 9)); CHECK(o.cancel(k, 10) && !o.busy() && !o.cancel(k, 10) && o.send(k, 9, 1, "x", 11)); }
+  { Net n; Outbox o(n); uint8_t other[32] = { 0xEE }; o.send(k, 1, 1, "x", 0); o.send(other, 2, 1, "y", 0); CHECK(o.cancel(k, 5) && !o.find(1) && o.find(2) && n.log.back() == chat::State::Failed); o.loop(20000); CHECK(n.sent == 3); } // the others go on
   { Net n; n.up = false; Outbox o(n); CHECK(!o.send(k, 1, 1, "x", 0) && !o.busy()); }
   { Net n; Outbox o(n); o.send(k, 5, 1, "hi", 0xFFFFFF00u); o.loop(100); CHECK(n.sent == 1); o.loop(8000); CHECK(n.sent == 2); } // clock wrap
 }
@@ -401,7 +448,7 @@ static void testRadioLog() {
 }
 
 int main() {
-  testClock(); testText(); testEmoji(); testHeard(); testLog(); testRest(); testStore(); testOutbox(); testBox(); testRadioLog();
+  testClock(); testText(); testEmoji(); testHeard(); testLog(); testLongRoute(); testRest(); testStore(); testInterrupted(); testOutbox(); testBox(); testRadioLog();
   printf("%d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

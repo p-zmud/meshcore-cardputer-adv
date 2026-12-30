@@ -30,7 +30,8 @@ static void testChat() {
   h.type("a draft"); h.esc(); CHECK(p.page() == Page::Chats); h.enter(); SAME(p.box(), "a draft"); // it waits
   w->app.openChat(false, marta); SAME(p.box(), "");                                               // but not in another conversation
   h.type("hello"); h.enter(); CHECK(w->did("direct hello"));
-  CHECK(p.menu("Stop sending") && w->did("cancel"));
+  h.esc(); w->app.openChat(false, marta); CHECK(p.meta(f.store.count() - 1).find("try 2") != std::string::npos); // still on its way
+  CHECK(p.menu("Stop sending") && w->did("cancel Marta")); SAME(p.toast(), "Stopped sending"); h.key(Keyboard::KEY_T, false, true); SAME(p.toast(), "Nothing is on its way");
   h.up(2); int s = p.selected(); CHECK(s >= 0);
   { std::string t = f.store.msg(s).text; f.store.add(false, marta, demo::in(f, "new one", 1, -90, 20), true); w->app.changed(); w->app.tick(); CHECK(p.selected() >= 0 && t == f.store.msg(p.selected()).text); } // the choice stays on its message
   h.esc(); h.esc();
@@ -49,6 +50,30 @@ static void testArrivals() {
   f.t += 6000; w->app.tick(); SAME(p.toast(), "");
   w->app.openChat(false, f.list[2].key); CHECK(w->app.showsChat(false, f.list[2].key));
   w->app.messageArrived(false, f.list[2].key, "Marta", "Hi", false); SAME(p.toast(), ""); // already on screen
+  // whoever reads old messages does not see what comes in below
+  const uint8_t *club = f.chans[2].secret;
+  for (int i = 0; i < 200; i++) { char t[40]; snprintf(t, sizeof t, "Ola: number %d", i); f.store.add(true, club, demo::in(f, t, 300 - i, -90, 20), true); }
+  w->app.openChat(true, club); w->app.tick();
+  for (int i = 0; i < 40 && !f.store.newer(); i++) w->h.up();
+  CHECK(f.store.newer() && !w->app.showsChat(true, club));
+  f.store.add(true, club, demo::in(f, "Ola: new", 0, -90, 20), w->app.showsChat(true, club)); w->app.messageArrived(true, club, "Family", "Ola: new", false); w->app.tick();
+  SAME(p.toast(), "Family: Ola: new"); CHECK(f.store.find(true, club)->unread == 1);
+  w->h.esc(); w->app.tick(); CHECK(p.page() == Page::Chat && !f.store.newer() && w->app.showsChat(true, club) && !f.store.find(true, club)->unread); // back at the end it is read
+  delete w;
+}
+
+/** One byte names a sender only roughly, but a person is never taken for a repeater. */
+static void testShortNames() {
+  auto *w = new World; auto &f = w->f; auto &p = w->p; auto &h = w->h; web::Api api(f);
+  f.person("Zed", 1, { 0x7A, 0x01 }, 0xFF, {}, 60);
+  demo::packet(f, 10, radio::T_TEXT, 0, { 0x7A }, -80, 20);
+  h.tab(); h.tab(); CHECK(p.page() == Page::Heard);
+  h.enter(); CHECK(p.page() == Page::Node && !memcmp(p.node(), f.list.back().key, 32)); h.esc();
+  f.person("Hill", 2, { 0x7A, 0x02 }, 0xFF, {}, 60); // now it may be either
+  h.enter(); CHECK(p.page() == Page::Node && memcmp(p.node(), f.list.back().key, 32) && p.node()[0] == 0x7A && !p.node()[1]); h.esc();
+  demo::packet(f, 5, radio::T_GROUP, 1, { 0x7A }, -80, 20); // but only a repeater passes packets on
+  h.enter(); if (p.page() == Page::Heard) h.enter(); // the entry has changed, the first press only chooses it again
+  CHECK(p.page() == Page::Node && !memcmp(p.node(), f.list.back().key, 32));
   delete w;
 }
 
@@ -72,6 +97,11 @@ static void testChannels() {
   CHECK(p.menu("Remove this channel") && p.page() == Page::Confirm); h.enter(); CHECK(w->did("remove channel") && p.page() == Page::Chats);
   CHECK(p.menu("Add a channel")); h.type("Club"); h.enter(); h.type("12ab"); h.enter(); CHECK(p.page() == Page::Edit); // too short a key
   h.back(4); h.type("00112233445566778899aabbccddeeff"); h.enter(); CHECK(p.page() == Page::Chat && f.chans[3].secret[1] == 0x11);
+  // a channel that is gone does not keep the sign for new messages on, but they count again when it comes back
+  h.esc(); for (int i = 0; i < chat::Store::CHATS; i++) if (auto c = f.store.at(i)) f.store.markRead(c->channel, c->key);
+  CHECK(!p.unread()); uint8_t key[16]; memcpy(key, f.chans[3].secret, 16);
+  f.store.add(true, key, demo::in(f, "Ola: x", 1, -90, 20), false); CHECK(p.unread());
+  f.chans[3].name[0] = 0; CHECK(!p.unread()); f.addChannel("Club", key); CHECK(p.unread());
   delete w;
 }
 
@@ -134,6 +164,13 @@ static void testWifi() {
   p.menu("Connect to Wi-Fi"); f.searching = false; h.enter(); CHECK(p.page() == Page::Qr); h.esc();
   p.menu("Connect to Wi-Fi"); f.searching = false; h.down(); h.enter(); CHECK(p.page() == Page::Wifi && w->did("join Cafe/"));
   f.wlan = Wifi::NoAnswer; tick(); CHECK(p.page() == Page::Wifi && p.toast()[0]); SAME(f.set.ssid, "Home"); f.log.clear(); h.esc(); CHECK(p.page() == Page::Chats && w->did("join Home/right-one"));
+  // the saved one comes back on every way out, also when the attempt fails only later
+  f.wlan = Wifi::On; p.menu("Connect to Wi-Fi"); f.searching = false; h.down(); h.enter(); f.wlan = Wifi::NoAnswer; tick(); f.log.clear();
+  CHECK(p.menu("Find repeaters nearby") && p.page() == Page::Heard && w->did("join Home/right-one")); h.esc();
+  f.wlan = Wifi::On; p.menu("Connect to Wi-Fi"); f.searching = false; h.down(); h.enter(); f.log.clear();
+  CHECK(p.menu("Find repeaters nearby") && p.page() == Page::Heard && !w->did("join Home/right-one")); // it is still trying
+  f.wlan = Wifi::BadPassword; tick(); CHECK(w->did("join Home/right-one") && p.toast()[0]); f.log.clear(); tick(); CHECK(!w->did("join Home/right-one")); h.esc();
+  f.wlan = Wifi::On; p.menu("Connect to Wi-Fi"); f.log.clear(); p.menu("Find repeaters nearby"); CHECK(!w->did("join Home/right-one")); h.esc(); // never left it
   // stopping, a hidden one, and nothing in reach
   f.wlan = Wifi::Idle; p.menu("Connect to Wi-Fi"); f.searching = false; h.down(); h.enter(); f.log.clear(); h.esc(); CHECK(p.page() == Page::Wifi && w->did("search"));
   f.searching = false; f.nets.clear(); f.log.clear(); h.enter(); CHECK(w->did("search")); f.searching = false; h.down(); h.enter(); h.type("Secret"); h.enter(); h.type("password"); h.enter(); CHECK(w->did("join Secret/password")); h.esc();
@@ -151,7 +188,7 @@ static void testRemove() {
   h.esc(); CHECK(p.page() == Page::Chat && f.store.find(false, marta)); // no means no
   h.type("wait"); h.enter(); // still on its way
   p.menu("Remove this chat"); h.enter(); CHECK(p.page() == Page::Chats && !f.store.find(false, marta) && p.rows() == rows - 1);
-  CHECK(w->did("drop Marta") && !w->did("cancel") && f.list.size() == people); // the contact stays
+  CHECK(w->did("drop Marta") && !w->did("cancel Marta") && f.list.size() == people); // the contact stays
   { chat::Store again(f.files, "/c", "/d"); again.begin(); CHECK(!again.find(false, marta)); } // gone after a restart, too
   // straight from the list: what is chosen, not what came to its place meanwhile
   h.enter(); while (memcmp(p.chat(), hiking, 16)) { h.esc(); h.down(); h.enter(); } h.esc();
@@ -334,6 +371,9 @@ static void testWeb() {
   s = get(api, "/api/chat", "id=" + id); CHECK(s.find("loud and clear") != std::string::npos && s.find("\"via\":[\"33C6\",\"A107\",\"5C01\"]") != std::string::npos);
   SAME(get(api, "/api/chat", "id=c0-00000000"), "{\"gone\":1}"); SAME(get(api, "/api/chat", "id=c99-1"), "{\"gone\":1}"); SAME(get(api, "/api/chat", ""), "{\"gone\":1}");
   auto act = [&](const std::string &form) { const char *e = api.act(form.c_str()); return std::string(e ? e : ""); };
+  { size_t n = f.chans.size(); // a key that does not fit is a mistake, not a wish for a new one
+    for (const char *k : { "00+11+22+33+44+55+66+77+88+99+aa+bb+cc+dd+ee+ff", "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", "0011", "%4" }) CHECK(act(std::string("do=add&name=Club&secret=") + k) != "");
+    CHECK(f.chans.size() == n); }
   SAME(act("do=settings&log=1"), ""); CHECK(f.set.log && get(api, "/api/settings").find("\"log\":1") != std::string::npos); act("do=settings&log=0");
   SAME(act("do=send&id=" + id + "&text=Za%C5%BC%C3%B3%C5%82%C4%87"), ""); CHECK(w->did("channel Zażółć"));
   CHECK(act("do=send&id=" + id + "&text=" + std::string(150, 'a')) != "" && act("do=send&id=" + id + "&text=%0A") != "" && act("do=send&id=" + id + "&text=+") != "" && act("do=send&id=" + id + "&text=%C5") != "");
@@ -436,7 +476,7 @@ static void testEmoji() {
 }
 
 int main() {
-  testEmoji(); testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testRemove(); testLegend(); testSettings(); testWebPage(); testUnsureClock(); testWebKey(); testWifi(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
+  testEmoji(); testLetters(); testChat(); testArrivals(); testShortNames(); testNodes(); testChannels(); testRemove(); testLegend(); testSettings(); testWebPage(); testUnsureClock(); testWebKey(); testWifi(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
   printf("app and web: %d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

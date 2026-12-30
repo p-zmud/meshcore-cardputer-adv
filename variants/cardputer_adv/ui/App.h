@@ -129,13 +129,14 @@ private:
   // details
   uint8_t nodeKey[32];
   uint8_t nodeKeyLen = 0;
+  bool nodeRelay = true;
   int action = 0, textScroll = 0, textHeight = 0;
   Item items[24];
   int itemCount = 0;
   void nodeActions(const Contact *c);
   void messageActions();
   void refreshActions();
-  void openNode(const uint8_t *key, uint8_t len);
+  void openNode(const uint8_t *key, uint8_t len, bool relay = true); // relay: it passes packets on, so no person
 
   // menu, choices, questions
   void openMenu();
@@ -170,6 +171,8 @@ private:
   void join();
   void watchJoining();
   void leaveWifi();
+  bool rejoin();
+  bool anyUnread();
   int legendTop = 0;
   void openLegend();
   void scrollLegend(int delta);
@@ -220,7 +223,7 @@ private:
   Bubble measure(int i, gfx::Line *lines);
   void drawBubble(int i, int y, bool selected);
 
-  void hashName(const uint8_t *hash, uint8_t len, char *t, size_t n);
+  void hashName(const uint8_t *hash, uint8_t len, char *t, size_t n, bool relay = true);
   void routeText(uint8_t pathLen, const uint8_t *path, size_t room, char *t, size_t n);
   static void hopsText(uint8_t pathLen, char *t, size_t n);
   void ago(uint32_t ms, char *t, size_t n);

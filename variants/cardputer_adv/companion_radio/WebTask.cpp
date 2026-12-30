@@ -200,12 +200,13 @@ struct Locked {
 struct Chunks : web::Sink {
   httpd_req_t *r;
   SemaphoreHandle_t &l;
+  bool whole = true;
   Chunks(httpd_req_t *req, SemaphoreHandle_t &lock) : r(req), l(lock) {}
   bool send(const char *d, size_t n) override {
     xSemaphoreGive(l);
-    bool ok = waitForRoom() && httpd_resp_send_chunk(r, d, n) == ESP_OK;
+    whole = whole && waitForRoom() && httpd_resp_send_chunk(r, d, n) == ESP_OK;
     xSemaphoreTake(l, portMAX_DELAY);
-    return ok;
+    return whole;
   }
 };
 /** IPv4 address of the other side. The server listens on IPv6 sockets, which carry it in the last four bytes. */
@@ -313,11 +314,13 @@ esp_err_t WebTask::answer(httpd_req_t *r) {
     return wrong ? refuse(r, "400 Bad Request", wrong) : httpd_resp_sendstr(r, "ok");
   }
   httpd_resp_set_type(r, !strcmp(path, "/api/log") && query[0] ? "text/csv" : "application/json");
-  bool known;
+  bool known, whole;
   {
     Locked l(lock);
     Chunks out(r, lock);
     known = api->get(path, query, out);
+    whole = out.whole;
   }
+  if (!whole) return ESP_FAIL; // closes the connection, so that half a file does not pass for all of it
   return known ? httpd_resp_send_chunk(r, nullptr, 0) : refuse(r, "404 Not Found", "Nothing here");
 }

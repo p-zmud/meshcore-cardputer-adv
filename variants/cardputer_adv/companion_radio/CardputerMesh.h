@@ -15,6 +15,7 @@ public:
   virtual bool showing(bool channel, const uint8_t *key) = 0; // that conversation is on screen
   virtual void arrived(bool channel, const uint8_t *key, const char *title, const char *text, bool mention) = 0;
   virtual void delivered() = 0;
+  virtual void notSaved() = 0; // the card did not take a message
   virtual void loginResult(bool ok, bool answered) = 0;
   virtual void changed() = 0;
 };
@@ -58,7 +59,7 @@ public:
   bool sendDirect(const uint8_t key[32], const char *text);
   bool sendChannel(int slot, const char *text);
   bool sending(uint16_t id, uint8_t &attempt, uint8_t &total) const;
-  void cancelSending() { _outbox.cancel(millis()); }
+  bool cancelSending(const uint8_t key[32]) { return _outbox.cancel(key, millis()); }
   void dropSending(const uint8_t key[32]) { _outbox.drop(key); }
   bool sendAdvert(bool flood);
   bool discover();
@@ -98,6 +99,8 @@ private:
 
   ContactInfo *slots() { return lookupContactByPubKey(self_id.pub_key, 0); } // zero bytes to compare: the first slot
   uint16_t newId();
+  void saved(bool ok, bool sent);
+  uint32_t _lostAt = 0;
   void receive(bool channel, const uint8_t *key, const char *title, const mesh::Packet *pkt, const char *text);
   bool isRepeat(const uint8_t *key, uint32_t sent, const char *text);
 

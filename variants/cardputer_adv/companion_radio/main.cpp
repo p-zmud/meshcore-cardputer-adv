@@ -121,8 +121,8 @@ void loop() {
   ui_task.loop();
   rtc_clock.tick();
   board.loop();
-  // A connection would not survive the sleep, so it is only for use without a phone.
-  bool sleep = running == Link::Bluetooth && the_mesh_cp.custom.power_save && ui_task.quiet() && the_mesh_cp.idle();
+  // A connection would not survive the sleep, so it waits until no phone is there.
+  bool sleep = running == Link::Bluetooth && the_mesh_cp.custom.power_save && !the_mesh_cp.phoneConnected() && ui_task.quiet() && the_mesh_cp.idle();
   xSemaphoreGive(lock);
   if (sleep) board.enterLightSleep();
   else delay(1); // lets the web page in and saves power

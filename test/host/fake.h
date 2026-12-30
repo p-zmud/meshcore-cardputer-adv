@@ -100,7 +100,7 @@ struct Fake : Backend {
     return true;
   }
   bool sending(uint16_t id, uint8_t &a, uint8_t &n) override { a = 2; n = 6; return id && id == busyId; }
-  void cancelSending() override { log.push_back("cancel"); busyId = 0; }
+  bool cancelSending(const uint8_t *key) override { auto c = get(key); log.push_back(std::string("cancel ") + (c ? c->name : "?")); bool any = busyId; busyId = 0; return any; }
   void dropSending(const uint8_t *key) override { auto c = get(key); log.push_back(std::string("drop ") + (c ? c->name : "?")); }
   bool sendAdvert(bool flood) override { log.push_back(flood ? "advert flood" : "advert near"); return true; }
   bool discover() override { log.push_back("discover"); return true; }
@@ -170,6 +170,8 @@ struct Probe {
   const uint8_t *chat() const { return a.chatKey; }
   const uint8_t *node() const { return a.nodeKey; }
   int rows() const { return a.rowCount; }
+  std::string meta(int i) { char t[24]; gfx::Color c; a.bubbleMeta(a.b.chats().msg(i), t, sizeof t, c); return t; }
+  bool unread() const { return a.anyUnread(); }
   void legendKey() { KeyInput i; i.key = Keyboard::KEY_H; i.text = i.plain = "h"; a.key(i); a.tick(); }
   const char *filter() const { return a.filter.c_str(); }
   int legend() const { return a.legendTop; }

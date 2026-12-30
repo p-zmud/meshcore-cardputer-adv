@@ -131,9 +131,13 @@ int CardputerDataStore::read(const char *path, uint32_t at, void *dst, size_t n)
 
 bool CardputerDataStore::append(const char *path, const void *src, size_t n) {
   closeRead();
+  bool there = _fs->exists(path);
   File f = _fs->open(path, FILE_APPEND, true);
   if (!f) return false;
+  size_t before = there ? f.size() : 0;
   bool ok = f.write((const uint8_t *)src, n) == n;
+  f.flush(); // until then a full card goes unnoticed
+  ok = ok && f.size() == before + n;
   f.close();
   return ok;
 }

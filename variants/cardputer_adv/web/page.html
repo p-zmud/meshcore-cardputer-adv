@@ -161,10 +161,10 @@ const ago=t=>!clock(t)||t>S.state.now+60?'time unknown':S.state.now-t<5?'now':sp
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 const hue=s=>{let h=0;for(const c of s)h=h*31+c.codePointAt(0)>>>0;return h%360};
 const colour=s=>`color:light-dark(hsl(${hue(s)} 75% 32%),hsl(${hue(s)} 75% 74%))`;
-function nameOf(hash){ // a short piece of a key may fit several stations
-  const hit=S.contacts.filter(c=>c.key.startsWith(hash)&&(hash.length>6||c.type===2||c.type===3));
+function nameOf(hash,relay=1){ // a short piece of a key may fit several stations, and only some pass packets on
+  const hit=S.contacts.filter(c=>c.key.startsWith(hash)&&(hash.length>6||!relay||c.type===2||c.type===3));
   return hit.length===1?hit[0].name+(hash.length===2?'?':''):hash}
-const route=l=>l.length?l.map(nameOf).join(' › '):'direct';
+const route=l=>l.length?l.map(h=>nameOf(h)).join(' › '):'direct';
 function km(c){const s=S.state;if(!s||!(s.lat||s.lon)||c.lat==null)return null;const r=Math.PI/180,a=Math.sin((c.lat-s.lat)*r/2)**2+Math.cos(s.lat*r)*Math.cos(c.lat*r)*Math.sin((c.lon-s.lon)*r/2)**2;return 12742*Math.asin(Math.sqrt(a))}
 function heading(c){const s=S.state,r=Math.PI/180,y=Math.sin((c.lon-s.lon)*r)*Math.cos(c.lat*r),x=Math.cos(s.lat*r)*Math.sin(c.lat*r)-Math.sin(s.lat*r)*Math.cos(c.lat*r)*Math.cos((c.lon-s.lon)*r);return['N','NE','E','SE','S','SW','W','NW'][Math.round(((Math.atan2(y,x)/r+360)%360)/45)%8]}
 const far=c=>{const d=km(c);return d==null?'':d<1?Math.round(d*1000)+' m':d.toFixed(d<10?1:0)+' km'};
@@ -264,7 +264,7 @@ function chat(name){
     const bubble=el('div',{class:'msg'+(m.out?' out':'')+(t.includes(`@[${S.state.name}]`)?' call':''),tabIndex:0,'data-k':m.at,onclick:()=>{if(getSelection().toString())return;S.open.has(m.at)?S.open.delete(m.at):S.open.add(m.at);chat(name)},onkeydown:e=>{if(e.key==='Enter'&&e.target===bubble)bubble.click()}},
       who?el('div',{class:'who',style:colour(who)},who):null,el('div',null,said(t)),
       el('div',{class:'meta'},clock(m.time)?new Date(m.time*1e3).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'',state?' · ':'',state?el('span',{class:cls},state):null,!m.out&&m.hops!=null?' · '+(m.hops?plural(m.hops,'hop'):'direct'):''),
-      S.open.has(m.at)?el('div',{class:'more'},m.out?m.via&&m.via.length?'Relayed by '+m.via.map(nameOf).join(', '):'No repeater heard passing it on':m.via?(m.hops?'Came through '+route(m.via)+(m.hops>m.via.length?' …':''):'Came directly'):'Route unknown',
+      S.open.has(m.at)?el('div',{class:'more'},m.out?m.via&&m.via.length?'Relayed by '+m.via.map(h=>nameOf(h)).join(', '):'No repeater heard passing it on':m.via?(m.hops?'Came through '+route(m.via)+(m.hops>m.via.length?' …':''):'Came directly'):'Route unknown',
         !m.out&&m.rssi?el('div',{class:'dim'},`Signal ${m.rssi} dBm, SNR ${m.snr} dB`):null,
         el('div',{class:'row',style:'margin-top:6px'},m.out?el('button',{onclick:e=>{e.stopPropagation();send(m.text,id)}},'Send again'):who?el('button',{onclick:e=>{e.stopPropagation();const at=`@[${who}] `,t=$('text').value;if(!t.startsWith(at))$('text').value=at+t;count();$('text').focus()}},'Reply'):null)):null);
     out.push(bubble)}
@@ -336,8 +336,8 @@ function radio(){
     el('div',{class:'tiles'},tile(total,'packets in 30 minutes'),tile(h.stations.filter(x=>x.age<900).length,'stations heard in 15 minutes'),tile(r.noise+' dBm','background noise'),tile(span(s.air),'spent sending since start')),
     el('div',{class:'card'},el('h2',null,'Packets per minute ',el('small',null,'last 30 minutes')),chart(h.minutes)),
     el('div',{class:'card'},el('h2',null,'Heard directly ',el('small',null,'the station that sent the last hop')),h.stations.length?table(['Station','Signal','>SNR','>RSSI','>Best','>Packets','>Last','Hears you'],h.stations.map(x=>[
-      el('span',null,nameOf(x.key)),bars(x.bars),x.snr+' dB',x.rssi+' dBm',x.best+' dBm',x.count,span(x.age),x.back!=null?`yes, ${x.back} dB`:''])):el('p',{class:'dim'},'Nobody yet. Find repeaters asks the neighbourhood.')),
-    el('div',{class:'card'},el('h2',null,'Latest packets'),h.packets.length?table(['>Age','Type','From','Way','>SNR','>RSSI','>Bytes'],h.packets.map(p=>[span(p.age),p.type,p.from?nameOf(p.from):'unknown',p.flood?p.hops?plural(p.hops,'hop'):'direct':'routed',p.snr+' dB',p.rssi+' dBm',p.len])):el('p',{class:'dim'},'Nothing received yet.')),
+      el('span',null,nameOf(x.key,x.relay)),bars(x.bars),x.snr+' dB',x.rssi+' dBm',x.best+' dBm',x.count,span(x.age),x.back!=null?`yes, ${x.back} dB`:''])):el('p',{class:'dim'},'Nobody yet. Find repeaters asks the neighbourhood.')),
+    el('div',{class:'card'},el('h2',null,'Latest packets'),h.packets.length?table(['>Age','Type','From','Way','>SNR','>RSSI','>Bytes'],h.packets.map(p=>[span(p.age),p.type,p.from?nameOf(p.from,p.relay):'unknown',p.flood?p.hops?plural(p.hops,'hop'):'direct':'routed',p.snr+' dB',p.rssi+' dBm',p.len])):el('p',{class:'dim'},'Nothing received yet.')),
     el('div',{class:'card'},el('h2',null,'This device'),el('dl',null,[['Radio',`${r.preset?r.preset+': ':''}${r.freq} MHz, SF${r.sf}, BW ${r.bw} kHz, CR${r.cr}, ${r.power} dBm`],['Packets',`${s.rx} received, ${s.tx} sent, ${s.bad} damaged`],['GPS',!s.gps?'off':s.fix?`${s.lat}, ${s.lon}, ${plural(s.sats,'satellite')}`:`searching, ${plural(s.sats,'satellite')}`],['Battery',`${s.battery} %, ${(s.mv/1000).toFixed(2)} V`],['Running for',span(s.up)],['Free memory',Math.round(s.ram/1024)+' KB'],['Key',s.key],['Version',s.version]].map(([a,b])=>[el('dt',null,a),el('dd',null,b)]))));
   $('body').scrollTop=at;if(hover!=null&&S.point)S.point(hover)}
 function chart(v){ // the current minute is on the right
@@ -363,6 +363,7 @@ function settings(){
   const now={},mark=()=>{save.disabled=!Object.keys(now).length},inputs={};
   const save=el('button',{class:'main',disabled:true},'Save');
   const change=(k,v)=>{if(String(conf[k]??'')===String(v))delete now[k];else now[k]=v;
+    if(k==='ssid')inputs.password.placeholder='ssid'in now?'empty: an open network':conf.has_password?'unchanged':'';
     if(['freq','bw','sf','cr'].includes(k))inputs.preset.value=which();mark()};
   const value=k=>now[k]??conf[k],which=()=>conf.presets.findIndex(p=>Math.abs(p.freq-value('freq'))<.0005&&Math.abs(p.bw-value('bw'))<.05&&p.sf==value('sf')&&p.cr==value('cr'));
   const field=([k,label,kind,x,y])=>{let i;const note=typeof x==='string'?x:y;
@@ -372,7 +373,8 @@ function settings(){
     else i=el('input',{type:kind==='password'?'password':'text',inputMode:kind==='number'?'decimal':'text',autocomplete:kind==='password'?'new-password':'off',value:kind==='password'?'':conf[k],placeholder:k==='password'&&conf.has_password?'unchanged':k==='webkey'?'unchanged':'',oninput:()=>{if(kind==='password'&&!i.value){delete now[k];mark()}else change(k,i.value.replace(',',kind==='number'?'.':','))}});
     inputs[k]=i;return el('label',{class:'set'},el('span',null,label,note?el('small',null,note):null),i)};
   save.onclick=async()=>{const again=NEEDS.some(k=>k in now);save.disabled=true;
-    if(!await act({do:'settings',...now},'webkey'in now&&conf.link===2?'Saved. Join the hotspot again with the new password':'Saved')){mark();return}
+    const form={...now};if('ssid'in now&&!('password'in now))form.password=''; // the old password belongs to the old network
+    if(!await act({do:'settings',...form},'webkey'in now&&conf.link===2?'Saved. Join the hotspot again with the new password':'Saved')){mark();return}
     await loadSettings();if(again&&confirm('The new connection works after a restart. Restart now?'))act({do:'restart'},'Restarting...')};
   head('Settings',save,el('button',{onclick:()=>confirm('Restart the Cardputer?')&&act({do:'restart'},'Restarting...')},'Restart'));
   $('body').replaceChildren(...SET.map(([t,...f])=>el('div',{class:'card'},el('h2',null,t),f.map(field))),...(conf.files.length?[el('div',{class:'card'},el('h2',null,'Radio log ',el('small',null,'one file per day, times in UTC')),conf.files.map(f=>el('p',null,el('a',{href:'/api/log?day='+f,download:'radio-'+f},f))))]:[]));

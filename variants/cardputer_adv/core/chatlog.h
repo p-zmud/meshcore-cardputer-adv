@@ -51,14 +51,14 @@ inline bool addRepeat(Message &m, const uint8_t *hash, uint8_t len) {
 /** Writes the '#' line and the message. Returns the length. dst needs 320 bytes. */
 inline int format(char *dst, size_t size, const Message &m) {
   char via[2 * VIA_MAX + 1] = "-", line[TEXT_MAX];
-  int bytes = m.out ? 0 : m.hops * m.hashSize;
-  if (bytes > 0 && bytes <= VIA_MAX) text::hex(via, m.via, bytes);
+  int fit = m.hashSize ? VIA_MAX / m.hashSize : 0, bytes = m.out ? 0 : (m.hops < fit ? m.hops : fit) * m.hashSize; // of a long route the first stations
+  if (bytes > 0) text::hex(via, m.via, bytes);
   text::copy(line, sizeof line, m.text);
   for (char *p = line; *p; p++) if (*p == '\n' || *p == '\r') *p = ' ';
   return snprintf(dst, size, "#%u,%u,%d,%d,%u,%u,%s\n%s %s\n", (unsigned)m.time, m.id, m.snr4, m.rssi, m.hashSize, m.out ? 0 : m.hops, via, m.out ? ">>" : "<<", line);
 }
 
-/** Reads lines one by one and hands over messages. Sink needs: Message *add(); Message *byId(uint16_t); void seen(). */
+/** Reads lines one by one and hands over messages. Sink needs: Message *add(); Message *byId(uint16_t); void settled(uint16_t); void seen(). */
 template <typename Sink> class Reader {
 public:
   uint32_t blockStart = 0; // file position of the message being read, with its '#' line
@@ -101,7 +101,10 @@ private:
       if (!hasMeta) return;
       blockStart = lineStart;
       meta.time = t; meta.id = id; meta.snr4 = snr; meta.rssi = rssi; meta.hashSize = hs; meta.hops = hops;
-      if (text::unhex(meta.via, sizeof meta.via, via) < 0) memset(meta.via, 0, sizeof meta.via);
+      if (text::unhex(meta.via, sizeof meta.via, via) < 0) {
+        memset(meta.via, 0, sizeof meta.via);
+        if (hops) meta.hashSize = 0; // the first version kept nothing of a long route
+      }
       return;
     }
     if (buf[0] == '=') {
@@ -110,6 +113,7 @@ private:
       if (sscanf(buf, "=%u,%c,%15s", &id, &kind, rest) < 2) return;
       if (kind == 'S') { sink.seen(); return; }
       if (!id) return;
+      if (kind == 'D' || kind == 'F') sink.settled(id);
       Message *m = sink.byId(id);
       if (!m || !m->out) return;
       if (kind == 'D') { m->state = State::Delivered; m->rtt = atoi(rest); }

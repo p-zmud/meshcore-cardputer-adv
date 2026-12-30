@@ -46,6 +46,13 @@ Json &Json::hex(const uint8_t *p, size_t len) {
 Json &Json::num(double v, int digits) { return isfinite(v) ? f("%.*f", digits, v) : raw("null"); }
 
 // ------------------------------------------------------------------ requests
+/** Whether the form has that value at all, also one that param() refuses. */
+static bool given(const char *form, const char *name) {
+  size_t l = strlen(name);
+  for (const char *p = form; p; p = strchr(p, '&'), p = p ? p + 1 : p) if (!strncmp(p, name, l) && p[l] == '=') return true;
+  return false;
+}
+
 bool param(const char *form, const char *name, char *dst, size_t size) {
   size_t l = strlen(name), o = 0;
   const char *p = form;
@@ -337,10 +344,10 @@ const char *Api::act(const char *form) {
     char name[33], key[40];
     uint8_t secret[16];
     if (!param(form, "name", name, 32) || blank(name) || !readable(name)) return "The channel needs a name of up to 31 bytes";
-    param(form, "secret", key, sizeof key);
+    bool fits = param(form, "secret", key, sizeof key) || !given(form, "secret");
     if (name[0] == '#') b.hashtagSecret(name, secret);
-    else if (!key[0]) b.hashtagSecret("", secret); // a new random one
-    else if (text::unhex(secret, 16, key) != 16) return "The key has 32 digits 0-9, a-f";
+    else if (fits && !key[0]) b.hashtagSecret("", secret); // a new random one
+    else if (!fits || text::unhex(secret, 16, key) != 16) return "The key has 32 digits 0-9, a-f";
     Channel ch;
     for (int i = 0; i < b.channelSlots(); i++) if (b.channel(i, ch) && !memcmp(ch.secret, secret, 16)) return "You already have this channel";
     return b.addChannel(name, secret) ? nullptr : "No free place for a channel";
@@ -372,11 +379,7 @@ const char *Api::change(const char *form) {
   char v[80];
   const char *bad = nullptr;
   b.settings(s);
-  auto given = [&](const char *name) {
-    size_t l = strlen(name);
-    for (const char *p = form; p; p = strchr(p, '&'), p = p ? p + 1 : p) if (!strncmp(p, name, l) && p[l] == '=') return true;
-    return false;
-  };
+  auto given = [&](const char *name) { return web::given(form, name); };
   auto number = [&](const char *name, double lo, double hi, auto &dst) {
     if (!given(name)) return;
     char *e;

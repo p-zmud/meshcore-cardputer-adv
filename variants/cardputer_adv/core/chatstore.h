@@ -42,6 +42,7 @@ struct Excerpt {
     for (int i = n - 1; i >= 0; i--) if (msg(i).out && msg(i).id == id) return &msg(i);
     return nullptr;
   }
+  void settled(uint16_t) {}
   void seen() {}
 
 private:
@@ -216,7 +217,7 @@ public:
   // ------------------------------------------------------------ sink of the reader
   Message *add() {
     uint32_t at = reader->blockStart;
-    if (scanning) { flush(); scanMsg.clear(); scanned++; hasScan = true; return &scanMsg; }
+    if (scanning) { flush(); scanMsg.clear(); scanned++; hasScan = true; scanDone = false; return &scanMsg; }
     if (at >= loadEnd || (stopFull && n == WINDOW)) { beyond = true; skipped.clear(); return &skipped; }
     Message empty;
     empty.clear();
@@ -227,6 +228,12 @@ public:
     if (scanning) return hasScan && scanMsg.id == id ? &scanMsg : nullptr;
     for (int i = n - 1; i >= 0; i--) if (msg(i).out && msg(i).id == id) return &msg(i);
     return nullptr;
+  }
+  /** It is known how the sending of that message ended. */
+  void settled(uint16_t id) {
+    if (!scanning) return;
+    if (hasScan && scanMsg.id == id) scanDone = true;
+    for (auto &x : waiting) if (x == id) x = 0;
   }
   void seen() { if (scanning) { flush(); hasScan = false; scanUnread = 0; } }
 
@@ -246,8 +253,9 @@ private:
   bool stopFull = false, beyond = false;
   Reader<Store> *reader = nullptr;
 
-  bool scanning = false, hasScan = false;
+  bool scanning = false, hasScan = false, scanDone = false;
   Message scanMsg;
+  uint16_t waiting[8]; // sent, and no word yet of how it ended
   int scanned = 0, scanUnread = 0;
 
   void pathOf(char *b, size_t size, bool channel, const uint8_t *key) {
@@ -331,7 +339,12 @@ private:
     c.repeats = m.out ? m.hops : 0;
     c.lastId = m.id;
   }
-  void flush() { if (hasScan && !scanMsg.out && scanMsg.id) scanUnread++; }
+  void flush() {
+    if (!hasScan || !scanMsg.id) return;
+    if (!scanMsg.out) scanUnread++;
+    else if (!scanDone) { memmove(waiting, waiting + 1, sizeof waiting - sizeof waiting[0]); waiting[7] = scanMsg.id; }
+    scanDone = true; // counted
+  }
   void scan(bool channel, const uint8_t *key) {
     char path[112];
     pathOf(path, sizeof path, channel, key);
@@ -340,6 +353,7 @@ private:
     scanning = true;
     hasScan = false;
     scanned = scanUnread = 0;
+    memset(waiting, 0, sizeof waiting);
     scanMsg.clear();
     Reader<Store> r(*this);
     reader = &r;
@@ -354,8 +368,8 @@ private:
     if (!scanned) return;
     Chat *c = touch(channel, key);
     note(*c, scanMsg);
-    if (c->state == State::Sending) c->state = State::Failed;
     c->unread = last || scanUnread ? scanUnread : 0;
+    if (!channel) for (uint16_t id : waiting) if (id) failed(key, id); // the device went off while trying, nothing goes on with it
   }
 };
 

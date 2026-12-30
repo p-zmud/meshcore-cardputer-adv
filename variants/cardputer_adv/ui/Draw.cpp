@@ -51,7 +51,7 @@ void App::header(const char *title, const char *side) {
     if (st.gpsOn) { x -= 14; icon(canvas, SAT, x, 3, st.gpsFix ? GOOD : WARN); }
     int used = put(canvas, M, 5, 13, title, TXT, x - 50);
     for (int i = 0; i < TABS; i++) {
-      bool unread = i == 0 && tab && b.chats().unreadChats();
+      bool unread = i == 0 && tab && anyUnread();
       int dx = 5 + used + 9 + i * 8;
       if (i == tab) canvas.fillRect(dx - 1, 6, 6, 6, (uint32_t)ACC);
       else canvas.fillRect(dx, 7, 4, 4, (uint32_t)(unread ? WARN : FAINT));
@@ -230,7 +230,7 @@ void App::drawHeard() {
     bars(canvas, 5, y + 3, k, old > 1800000 ? DIM : snrColor(k));
     ago(st.last, a, sizeof a);
     int right = W - 7 - 6 - put(canvas, S, W - 7, y + 12, a, old < 60000 ? GOOD : TXT, 40, RIGHT);
-    hashName(st.key, st.len, t, sizeof t);
+    hashName(st.key, st.len, t, sizeof t, st.relay);
     put(canvas, M, 25, y + 12, t, TXT, right - 25);
     if (st.answered) snprintf(t, sizeof t, "hears you" DOT "%d dBm" DOT "%ux", st.rssi, (unsigned)st.count); // the bars show the SNR
     else snprintf(t, sizeof t, "%d dBm" DOT "SNR %.1f" DOT "%ux", st.rssi, st.snr4 / 4.0, (unsigned)st.count);
@@ -271,7 +271,7 @@ void App::drawLive() {
     ago(p.ms, t, sizeof t);
     put(canvas, XS, 22, y, t, DIM, 22, RIGHT);
     put(canvas, S, 26, y, radio::typeName(p.type), packetColor(p.type), 66);
-    if (p.from.len) hashName(p.from.key, p.from.len, t, sizeof t);
+    if (p.from.len) hashName(p.from.key, p.from.len, t, sizeof t, p.from.relay);
     else snprintf(t, sizeof t, p.flood ? "unknown" : "routed");
     put(canvas, S, 95, y, t, p.from.len ? TXT : FAINT, 84);
     if (p.flood) hopsText(p.hops, t, sizeof t); else t[0] = 0;
@@ -369,7 +369,7 @@ void App::drawNode() {
   if (nodeKeyLen == 32) for (int i = 0; i < b.contacts() && !known; i++) known = b.contact(i, c) && !memcmp(c.key, nodeKey, 32);
   char t[420], u[200], a[16];
   if (known) text::copy(t, sizeof t, c.name);
-  else hashName(nodeKey, std::min<int>(nodeKeyLen, 4), t, sizeof t);
+  else hashName(nodeKey, std::min<int>(nodeKeyLen, 4), t, sizeof t, nodeRelay);
   header(t, known ? typeName(c.type) : "Not in contacts");
   nodeActions(known ? &c : nullptr);
   paraBegin(itemCount ? H - 18 : H);
@@ -458,7 +458,8 @@ void App::drawMessage() {
       snprintf(t, sizeof t, "%d dBm" DOT "SNR %.1f", m.rssi, m.snr4 / 4.0);
       para("Signal", t, snrColor(radio::bars(m.snr4 / 4.0f, s.sf)));
     }
-    if (!m.hashSize) para("Route", "a set route, not shown to us", DIM);
+    if (!m.hashSize && m.hops) { snprintf(t, sizeof t, "%u hops, the stations were not kept", m.hops); para("Route", t, DIM); }
+    else if (!m.hashSize) para("Route", "a set route, not shown to us", DIM);
     else if (!m.hops) para("Route", "straight from the sender");
     else {
       routeText((m.hashSize - 1) << 6 | m.hops, m.via, sizeof m.via, u, sizeof u);
@@ -486,6 +487,8 @@ void App::bubbleMeta(const chat::Message &m, char *t, size_t n, Color &c) {
   c = DIM;
   const char *gap = when[0] ? " " : "";
   if (!m.out || !m.id) { snprintf(t, n, "%s", when); return; }
+  uint8_t at, of; // not on the card, so after opening the conversation again only the outbox knows
+  if (m.state == chat::State::Sent && !isChannel && b.sending(m.id, at, of)) { snprintf(t, n, "%s%stry %u", when, gap, at); c = WARN; return; }
   switch (m.state) {
     case chat::State::Delivered: snprintf(t, n, "%s%s\xE2\x9C\x93", when, gap); c = GOOD; break;
     case chat::State::Failed: snprintf(t, n, "%s%s\xE2\x9C\x97", when, gap); c = BAD; break;

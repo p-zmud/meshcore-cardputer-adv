@@ -40,9 +40,11 @@ void App::pop() {
 }
 
 void App::home() {
+  bool choosing = false;
   goingHome = true;
-  while (depth) pop();
+  while (depth) { choosing |= page() == Page::Wifi; pop(); }
   goingHome = false;
+  if (choosing && !joining) rejoin();
 }
 
 void App::setTab(int t) {
@@ -62,7 +64,7 @@ void App::toast(const char *t, Color c, uint32_t ms) {
 }
 
 bool App::showsChat(bool channel, const uint8_t *key) const {
-  return page() == Page::Chat && channel == isChannel && !memcmp(key, chatKey, channel ? 16 : 32);
+  return page() == Page::Chat && channel == isChannel && !memcmp(key, chatKey, channel ? 16 : 32) && !b.chats().newer(); // among old messages a new one is not seen
 }
 
 void App::messageArrived(bool channel, const uint8_t *key, const char *title, const char *msg, bool mention) {
@@ -131,6 +133,18 @@ void App::buildRows() {
     chat::Chat *c = st.at(i);
     if (c && !c->channel) put(-1 - i, c);
   }
+}
+
+/** Something new waits in Chats. The history of a removed channel does not count, nobody could open it. */
+bool App::anyUnread() {
+  Channel ch;
+  for (int i = 0; i < chat::Store::CHATS; i++) {
+    const chat::Chat *c = b.chats().at(i);
+    if (!c || !c->unread) continue;
+    if (!c->channel) return true;
+    for (int k = 0; k < b.channelSlots(); k++) if (b.channel(k, ch) && !memcmp(ch.secret, c->key, 16)) return true;
+  }
+  return false;
 }
 
 void App::chatRowKey(int i, uint8_t k[8]) {
@@ -258,7 +272,7 @@ void App::key(const KeyInput &k) {
       bool there = follow(heardPos, n, key, true);
       if (listKey(k, heardPos, n, 4)) { hold(heardPos, n, key); return; }
       if (enter && !there) return;
-      if (enter && n) { const auto &st = b.heard().at(idx[std::min(heardPos.sel, n - 1)]); openNode(st.key, st.len); }
+      if (enter && n) { const auto &st = b.heard().at(idx[std::min(heardPos.sel, n - 1)]); openNode(st.key, st.len, st.relay); }
       else if (enter) run(Do::Discover);
       return;
     }
@@ -439,15 +453,16 @@ void App::keepSelection() {
 }
 
 // ------------------------------------------------------------------ details
-void App::openNode(const uint8_t *k, uint8_t n) {
+void App::openNode(const uint8_t *k, uint8_t n, bool relay) {
   uint8_t copy[32] = { 0 };
   memcpy(copy, k, n);
   push(Page::Node);
   memcpy(nodeKey, copy, 32);
   nodeKeyLen = n;
+  nodeRelay = relay;
   char name[33];
   uint8_t full[32];
-  if (n < 32 && b.match(nodeKey, n, true, name, sizeof name, full) == 1) { memcpy(nodeKey, full, 32); nodeKeyLen = 32; }
+  if (n < 32 && b.match(nodeKey, n, relay, name, sizeof name, full) == 1) { memcpy(nodeKey, full, 32); nodeKeyLen = 32; }
 }
 
 void App::add(const char *label, Do what) { if (itemCount < len(items)) items[itemCount++] = { label, what }; }
@@ -636,7 +651,7 @@ void App::run(Do what) {
       b.chats().forget(isChannel, chatKey);
       sel = -1;
       return;
-    case Do::CancelSending: b.cancelSending(); toast("Stopped sending"); return;
+    case Do::CancelSending: toast(!isChannel && b.cancelSending(chatKey) ? "Stopped sending" : "Nothing is on its way"); return;
 
     case Do::Message: { uint8_t k[32]; memcpy(k, nodeKey, 32); openChat(false, k); return; }
     case Do::Ping: if (!b.startTrace(nodeKey)) toast("Sending failed", gfx::BAD); textScroll = 1000; return;
@@ -732,17 +747,26 @@ void App::watchJoining() {
   } else {
     if (here && w == Wifi::BadPassword) askWifiPassword();
     toast(w == Wifi::BadPassword ? "Refused. Check the password" : "No answer from this network", gfx::BAD, 4000);
+    bool choosing = false; // below a menu or the settings it is still open
+    for (int i = 0; i <= depth; i++) choosing |= stack[i] == Page::Wifi;
+    if (!choosing) rejoin();
   }
+}
+
+/** Back to the network that is saved. False when there is none. */
+bool App::rejoin() {
+  if (b.wifi() == Wifi::On) return true;
+  b.settings(s);
+  if (s.link != Link::WiFi || !s.ssid[0]) return false;
+  b.joinNetwork(s.ssid, s.password);
+  return true;
 }
 
 void App::leaveWifi() {
   if (joining) { searchNetworks(); return; }
   pop();
   toastOn = false; // it would cover the question
-  if (b.wifi() == Wifi::On) return;
-  b.settings(s);
-  if (s.link == Link::WiFi && s.ssid[0]) b.joinNetwork(s.ssid, s.password); // back to the one that is saved
-  else confirm(s.link == Link::Hotspot ? "No network chosen. Restart with the hotspot?" : "No network chosen. Restart with Bluetooth?", Do::Restart);
+  if (!rejoin()) confirm(s.link == Link::Hotspot ? "No network chosen. Restart with the hotspot?" : "No network chosen. Restart with Bluetooth?", Do::Restart);
 }
 
 void App::showQr(const char *title, const char *t, const char *note) {
@@ -1009,9 +1033,9 @@ void App::pickTake(int i) {
 }
 
 // ------------------------------------------------------------------ words
-void App::hashName(const uint8_t *hash, uint8_t n, char *t, size_t size) {
+void App::hashName(const uint8_t *hash, uint8_t n, char *t, size_t size, bool relay) {
   char name[33];
-  int hits = b.match(hash, n, true, name, sizeof name);
+  int hits = b.match(hash, n, relay, name, sizeof name);
   if (hits == 1) snprintf(t, size, n == 1 ? "%.30s?" : "%.32s", name); // one byte fits many stations, so only probably
   else { char h[9]; text::hex(h, hash, n > 4 ? 4 : n); snprintf(t, size, "%s", h); }
 }
