@@ -44,7 +44,8 @@ int main(int, char **v) {
   h.esc(); h.up(1); h.enter(); shot("message_received"); h.enter(); shot("reply");
   h.type("yes"); h.enter(); shot("sent_waiting");
   h.opt(); shot("menu_channel"); h.esc(); h.esc(); shot("chats_after");
-  app.openChat(false, marta); shot("direct");
+  look.point("Remove Public"); shot("menu_chats"); h.enter(); shot("remove_channel"); h.esc();
+  app.openChat(false, marta); shot("direct"); look.point("Remove this chat"); shot("menu_direct"); h.enter(); shot("remove_chat"); h.esc();
   h.type("Leaving now"); h.enter(); shot("direct_sending"); h.up(1); h.enter(); shot("message_sending"); h.esc(); h.esc(); h.esc();
   h.tab(); shot("nodes"); h.type("tow"); shot("nodes_search"); h.esc();
   look.point("Sort by distance"); shot("menu_nodes"); h.enter(); shot("nodes_distance");
@@ -65,6 +66,8 @@ int main(int, char **v) {
   look.menu("Power off"); shot("confirm"); h.esc();
   look.menu("Add a channel"); shot("add_channel"); h.esc();
   f.set.light = true; gfx::theme(app.canvas, true); h.esc(); shot("light_chats"); h.enter(); shot("light_channel"); h.esc(); h.tab(); h.tab(); shot("light_heard");
+  f.set.light = false; gfx::theme(app.canvas, false); h.esc(); h.esc(); look.menu("Legend and keys");
+  for (int i = 0, last = -1; look.legend() != last; i++) { char n[16]; snprintf(n, sizeof n, "legend_%d", i); shot(n); last = look.legend(); h.down(7); }
   printf("%d screens\n", number_);
   return 0;
 }

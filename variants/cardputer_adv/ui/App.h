@@ -33,13 +33,13 @@ public:
 
 private:
   friend struct Probe; // test/host looks inside
-  enum class Page : uint8_t { Chats, Nodes, Heard, Live, Status, Chat, Message, Node, Qr, Menu, Settings, Pick, Edit, Confirm };
+  enum class Page : uint8_t { Chats, Nodes, Heard, Live, Status, Chat, Message, Node, Qr, Menu, Settings, Pick, Edit, Confirm, Legend };
   static constexpr int TABS = 5;
   enum class Do : uint8_t {
     None, AdvertFlood, AdvertNear, Discover, AddChannel, ShowQr, WebPage, WebSwitch, OpenSettings, Restart, PowerOff,
     SortRecent, SortName, SortDistance, ShowAll, ShowPeople, ShowRepeaters, ShowRooms,
-    NodeInfo, Mute, Unmute, ChannelQr, RemoveChannel, ClearHistory, CancelSending,
-    Message, Ping, Join, ForgetRoute, Star, Unstar, RemoveContact, Reply, Resend, ToBox,
+    NodeInfo, Mute, Unmute, ChannelQr, RemoveChannel, RemoveChat, ClearHistory, CancelSending,
+    Message, Ping, Join, ForgetRoute, Star, Unstar, RemoveContact, Reply, Resend, ToBox, Legend,
   };
   struct Item { const char *label; Do what; };
   struct ListPos {
@@ -138,11 +138,12 @@ private:
 
   // menu, choices, questions
   void openMenu();
+  char removeLabel[48];
   void add(const char *label, Do what);
   void run(Do what);
   Do confirmWhat = Do::None;
   bool confirmed = false; // only while an answered question is carried out
-  char confirmText[96];
+  char confirmText[128];
   void confirm(const char *text, Do what);
   Set pickFor = Set::Preset;
   int pickCount() const;
@@ -158,6 +159,9 @@ private:
   char qrText[176], qrTitle[34], qrNote[80];
   void showQr(const char *title, const char *text, const char *note);
   void showWebPage();
+  int legendTop = 0;
+  void openLegend();
+  void scrollLegend(int delta);
 
   // settings
   Settings s;
@@ -189,6 +193,7 @@ private:
   void drawPick();
   void drawEdit();
   void drawConfirm();
+  void drawLegend();
   void drawActions();
   void emptyNote(const char *big, const char *small);
   void scrollbar(int count, int visible, int top, int y0, int h);

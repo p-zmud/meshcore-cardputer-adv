@@ -311,6 +311,7 @@ static void testOutbox() {
     CHECK(n.sent == 6 && !n.route && !o.busy() && n.log.back() == chat::State::Failed);
     CHECK(o.ack(105, 130000) && n.log.back() == chat::State::Delivered); }          // late is better than never
   { Net n; n.wait = 20000; Outbox o(n); o.send(k, 5, 1, "hi", 0); o.loop(20000); CHECK(n.sent == 1); o.loop(21500); CHECK(n.sent == 2); } // long routes get more time
+  { Net n; Outbox o(n); uint8_t other[32] = { 0xEE }; o.send(k, 1, 1, "x", 0); o.send(other, 2, 1, "y", 0); o.drop(k); CHECK(!o.find(1) && o.find(2)); } // only one conversation goes
   { Net n; Outbox o(n); for (int i = 0; i < 4; i++) CHECK(o.send(k, i + 1, 1, "x", i)); CHECK(!o.send(k, 9, 1, "x", 9)); o.cancel(10); CHECK(!o.busy() && o.send(k, 9, 1, "x", 11)); }
   { Net n; n.up = false; Outbox o(n); CHECK(!o.send(k, 1, 1, "x", 0) && !o.busy()); }
   { Net n; Outbox o(n); o.send(k, 5, 1, "hi", 0xFFFFFF00u); o.loop(100); CHECK(n.sent == 1); o.loop(8000); CHECK(n.sent == 2); } // clock wrap

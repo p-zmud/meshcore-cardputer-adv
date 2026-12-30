@@ -29,22 +29,188 @@ It is a fork of [MultiMote/meshcore-cardputer-adv](https://github.com/MultiMote/
 | Emoji | An empty square | Small colour pictures in chats and names |
 | Clock | A wrong date stays, even the phone cannot turn it back | Corrected by the stations around you: three that agree are enough. GPS, phone and web page set it too |
 
-## Using it
+## Guide
 
-`Tab` goes through the five screens: **Chats, Nodes, Heard, Live, Status**. `Enter` opens, `Esc` goes back, `Opt` opens the menu for the screen you are on.
+**Contents:** [First steps](#first-steps) · [Keys](#keys) · [Legend](#legend) · [Chats](#chats) · [Channels](#channels) · [Removing](#removing-channels-chats-and-contacts) · [Nodes](#nodes) · [Heard](#heard) · [Live](#live) · [Status and settings](#status-and-settings) · [Web page](#web-page)
+
+### First steps
+
+1. Screw the antenna on, put the SD card in and switch the Cardputer on.
+2. Press `Opt`, choose **Settings**, go to **Country** under *Radio* and press `Enter`. Everybody around you must use the same one.
+3. In the same place, set your **Name** and the **Time zone**.
+4. Press `Esc` to go back, then `Opt` → **Announce me to everyone**. Others can now find you.
+5. Open **Public** with `Enter`, type something and press `Enter` again. A green `↑` with a number means that repeaters passed it on.
+
+<img src="images/guide/country.png" width="380" alt="List of countries with their radio settings"> <img src="images/guide/chats.png" width="380" alt="The list of chats">
+
+### Keys
+
+There are five screens: **Chats, Nodes, Heard, Live, Status**. The small squares in the top bar show which one you are on.
 
 | Key | What it does |
 |---|---|
-| `Opt` | Menu |
-| `Fn` + arrows | Arrows. In a chat with text already typed, too |
+| `Tab`, `←` `→` | Next or previous screen |
+| `↑` `↓` | Choose, scroll. With `Fn` a whole page in lists |
+| `Enter` | Open, send, confirm |
+| `Esc` | Back |
+| `Opt` | Menu for the screen you are on |
+| `h` | Legend: what the signs mean. In a chat and in Nodes, where letters are text, `Ctrl` + `H` |
 | `↑` in a chat | Chooses a message, `Enter` shows its details, reply or send again |
+| `Fn` + arrows in a chat | Moves when you have already typed something |
 | Letters in Nodes | Search |
 | `Ctrl` + `T` | Stops sending |
 | `Ctrl` + `↑` | Brings the last sent text back |
 | `Alt` + a c e l n o s x z | ą ć ę ł ń ó ś ź ż, with `Shift` the capitals |
 | `Ctrl` + `Space` | Second keyboard layout, if there is one on the card |
 
-Marks next to a sent message: `✓` delivered, `✗` not delivered, `↑3` three stations passed it on.
+### Legend
+
+Press `h` to see this on the device. It opens at the part about the screen you came from, `↑` `↓` scroll. It is in the menu too: `Opt` → **Legend and keys**.
+
+<img src="images/guide/legend_0.png" width="380" alt="The legend on the device">
+
+**Who or what it is**
+
+| Sign | Meaning |
+|---|---|
+| <img src="images/legend/channel.png" alt="channel"> | Channel: a group chat, everybody with its key can read it |
+| <img src="images/legend/person.png" alt="person"> | Person |
+| <img src="images/legend/room.png" alt="room"> | Room: a shared board on a server that keeps messages. You join it, sometimes with a password |
+| <img src="images/legend/repeater.png" alt="repeater"> | Repeater: passes packets on, you cannot write to it |
+| <img src="images/legend/sensor.png" alt="sensor"> | Sensor |
+| <img src="images/legend/star.png" alt="star"> | Your favourite, stays near the top when sorted by last heard |
+
+The **colour** of these signs has no meaning. It comes from the name and helps to tell entries apart.
+
+**Chats and messages**
+
+| Sign | Meaning |
+|---|---|
+| <img src="images/legend/unread.png" alt="unread"> | Number of unread messages |
+| <img src="images/legend/unread_named.png" alt="unread named"> | Unread, and one of them calls you by name |
+| <img src="images/legend/names_you.png" alt="names you"> | Frame around a message that calls you by name |
+| <img src="images/legend/mute.png" alt="mute"> | Next to a channel: muted, no sound and no pop-up |
+| <img src="images/legend/try.png" alt="try"> | Being sent, second try. In the list of chats: <img src="images/legend/sending.png" alt="sending"> |
+| <img src="images/legend/delivered.png" alt="delivered"> | Delivered, the other device confirmed it |
+| <img src="images/legend/failed.png" alt="failed"> | No confirmation came back. It may have arrived all the same |
+| <img src="images/legend/sent.png" alt="sent"> | Sent, but no station was heard passing it on yet |
+| <img src="images/legend/relayed.png" alt="relayed"> | Sent, and three stations were heard passing it on |
+
+Only messages to one person or room are confirmed. In a channel `↑` with a number is the best sign you can get.
+
+**Signal**
+
+| Sign | Meaning |
+|---|---|
+| <img src="images/legend/bars.png" alt="bars"> | Signal of a station heard directly. Green: good, orange: weak, red: at the limit |
+| <img src="images/legend/bars_old.png" alt="bars old"> | Grey: nothing heard from it for half an hour |
+| `-95 dBm` | Strength. Closer to zero is stronger: -80 is better than -110 |
+| `SNR 5.5` | Signal above the noise. More is better, LoRa still works a little below zero |
+| `12x` | Packets received from it |
+| `hears you` | It answered, so the way back works too |
+| `direct`, `2 hops` | No repeater in between, or two of them |
+
+**Top bar**
+
+| Sign | Meaning |
+|---|---|
+| <img src="images/legend/tab.png" alt="tab"> | The screen you are on |
+| <img src="images/legend/tab_unread.png" alt="tab unread"> | Unread messages in Chats |
+| <img src="images/legend/gps.png" alt="gps"> <img src="images/legend/gps_searching.png" alt="gps searching"> | GPS: position known, still searching |
+| <img src="images/legend/mute.png" alt="mute"> | Sound is off |
+| <img src="images/legend/moon.png" alt="moon"> | Sleeps while the screen is off, to save the battery |
+| <img src="images/legend/phone.png" alt="phone"> | A phone is connected over Bluetooth |
+| <img src="images/legend/wifi.png" alt="wifi"> | Wi-Fi or the hotspot is ready |
+| <img src="images/legend/wifi_app.png" alt="wifi app"> | An app is connected over it |
+| <img src="images/legend/wifi_waiting.png" alt="wifi waiting"> | Not connected to Wi-Fi yet |
+| <img src="images/legend/battery.png" alt="battery"> <img src="images/legend/battery_low.png" alt="battery low"> | Battery. Orange from 25%, red from 10% |
+
+### Chats
+
+<img src="images/guide/channel.png" width="380" alt="An open channel"> <img src="images/guide/direct_sending.png" width="380" alt="A message to one person being sent">
+
+`Enter` opens a chat. Type and press `Enter` to send. You can go on writing while a message is on its way, and a text you have not sent waits until you come back.
+
+Press `↑` to choose a message and `Enter` for its details: when, how strong, over which stations. **Reply**, **Send again** and **Copy to message** are at the bottom, `←` `→` choose between them.
+
+<img src="images/guide/message_sent.png" width="380" alt="Details of a sent message with the stations that relayed it"> <img src="images/guide/message_received.png" width="380" alt="Details of a received message with signal and route">
+
+To write to somebody for the first time, find them in **Nodes**, press `Enter` and choose **Message**.
+
+### Channels
+
+`Opt` → **Add a channel**:
+
+- `#name` joins a public topic. Everybody who types the same name is in it.
+- Any other name makes a private channel. Enter its key, or leave the key empty to make a new one.
+
+Inside a channel, `Opt` offers **Mute**, **Share this channel (QR)**, **Clear this history** and **Remove this channel**.
+
+<img src="images/guide/add_channel.png" width="380" alt="Adding a channel"> <img src="images/guide/menu_channel.png" width="380" alt="Menu of a channel">
+
+### Removing channels, chats and contacts
+
+There are two ways, both ask before anything happens:
+
+- **From the list:** choose the entry in Chats, press `Opt`, the first line is **Remove** with its name.
+- **From inside:** open it, press `Opt` and choose **Remove this channel** or **Remove this chat**, right below **Clear this history**.
+
+<img src="images/guide/menu_chats.png" width="380" alt="Menu of the list of chats with Remove on top"> <img src="images/guide/menu_direct.png" width="380" alt="Menu of a chat with a person">
+
+| What | Messages | Afterwards |
+|---|---|---|
+| **Remove** a channel | Stay on the card | You receive nothing from it. For a `#topic` type its name to come back. A private channel needs its key, so save it with **Share this channel (QR)** first |
+| **Remove** a chat with a person or room | Deleted | The contact stays in Nodes, the chat is back when a new message comes |
+| **Clear this history** | Deleted | A channel stays in the list. A chat with a person or room leaves it, as with **Remove** |
+| **Delete** on the page of a contact in Nodes | Stay | The contact is back after its next announcement |
+
+To get rid of a channel together with its messages, use **Clear this history** first and then **Remove**.
+
+**Public** has a key everybody knows. To come back, add a channel named `Public` with the key `8b3387e9c5cdea6ac9e5edbaa115cd72`.
+
+### Nodes
+
+<img src="images/guide/nodes_distance.png" width="380" alt="Stations sorted by distance"> <img src="images/guide/node.png" width="380" alt="Details of a person">
+
+Everybody whose announcement has reached you. Type to search, `Opt` sorts by last heard, name or distance and shows only people, repeaters or rooms. `Enter` opens the details with these actions:
+
+- **Message**: write to a person or room. **Join**: enter a room.
+- **Ping**: asks a repeater or room to answer and shows the signal of every hop.
+- **Star**, **Forget route** (the next message looks for a new way), **Delete**.
+
+<img src="images/guide/node_ping_done.png" width="380" alt="Result of a ping">
+
+### Heard
+
+<img src="images/guide/heard.png" width="380" alt="Stations heard directly with signal bars">
+
+Only stations your own radio receives, without anybody in between. Use it to find a good place for the antenna. `Opt` → **Find repeaters nearby** asks who is there, those that answer are marked `hears you`.
+
+### Live
+
+<img src="images/guide/live.png" width="380" alt="Packets as they arrive">
+
+Every packet as it arrives: how long ago, its kind, the station it came from, hops and SNR. The bars on top are packets per minute.
+
+| Kind | What it is |
+|---|---|
+| Channel | Message in a channel, also one you are not in |
+| Message | Message to one person. Only the recipient can read it |
+| Ack | Confirmation of a message |
+| Advert | A station announces itself |
+| Path | A station tells which way messages reach it |
+| Trace | A ping |
+| Control | Question who is nearby, or an answer to it |
+
+### Status and settings
+
+<img src="images/guide/status.png" width="380" alt="Radio, packets, phone, GPS and battery">
+
+**Status** shows radio, packets, Bluetooth PIN or address, GPS and battery. `Enter` shows your contact as a QR code for the MeshCore app.
+
+**Settings** are in every menu. `←` `→` change a value, `Enter` lets you type or choose it.
+
+### Letters and emoji
 
 The screen has the letters of Western Europe and 600 emoji in colour, with 35 flags among them. Other letters with accents are drawn without them (ż as z), other alphabets as a small box, and rare emoji are left out. Messages are sent, stored and shown on the web page as they are.
 

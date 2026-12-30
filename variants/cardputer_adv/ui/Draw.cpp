@@ -28,6 +28,7 @@ void App::draw() {
     case Page::Pick: drawPick(); break;
     case Page::Edit: drawEdit(); break;
     case Page::Confirm: drawConfirm(); break;
+    case Page::Legend: drawLegend(); break;
   }
   if (toastOn) drawToast();
 }
@@ -698,6 +699,115 @@ void App::drawConfirm() {
   for (int i = 0; i < n; i++) line(canvas, M, 12, 42 + i * 17, t, l[i], TXT);
   put(canvas, S, 12, H - 10, "Enter: yes", WARN);
   put(canvas, S, W - 12, H - 10, "Esc: no", GOOD, 100, RIGHT);
+}
+
+// ------------------------------------------------------------------ legend
+namespace {
+struct Sign {
+  enum Kind : uint8_t { HEAD, ICON, TEXT, BARS, PILL, BATTERY, TAB, FRAME } kind;
+  uint8_t arg; // icon, bars or percent
+  Color color;
+  const char *mark, *means;
+};
+constexpr Sign SIGNS[] = {
+  { Sign::HEAD, 0, ACC, "", "Chats" },
+  { Sign::ICON, HASH, C1, "", "Channel, a group chat" },
+  { Sign::ICON, PERSON, C2, "", "Person" },
+  { Sign::ICON, ROOM, C3, "", "Room, a shared board" },
+  { Sign::ICON, TOWER, C4, "", "Repeater, relays packets" },
+  { Sign::ICON, SENSOR, C1, "", "Sensor" },
+  { Sign::TEXT, 0, DIM, "colour", "Only tells names apart" },
+  { Sign::ICON, MUTE, DIM, "", "Muted channel" },
+  { Sign::PILL, 0, ACC, "3", "Unread messages" },
+  { Sign::PILL, 0, WARN, "3", "Unread, you are named" },
+  { Sign::HEAD, 0, ACC, "", "Messages you sent" },
+  { Sign::TEXT, 0, WARN, "try 2", "On its way, second try" },
+  { Sign::TEXT, 0, DIM, "\xE2\x80\xA6", "Still on its way" },
+  { Sign::TEXT, 0, GOOD, "\xE2\x9C\x93", "Delivered and confirmed" },
+  { Sign::TEXT, 0, BAD, "\xE2\x9C\x97", "No confirmation" },
+  { Sign::TEXT, 0, DIM, "\xE2\x86\x91", "Sent, no relay heard yet" },
+  { Sign::TEXT, 0, GOOD, "\xE2\x86\x91" "3", "3 stations relayed it" },
+  { Sign::FRAME, 0, WARN, "", "It names you" },
+  { Sign::HEAD, 0, ACC, "", "Nodes" },
+  { Sign::ICON, STAR, WARN, "", "Your favourite" },
+  { Sign::TEXT, 0, DIM, "direct", "No repeater in between" },
+  { Sign::TEXT, 0, DIM, "2 hop", "Over two repeaters" },
+  { Sign::TEXT, 0, TXT, "5m", "Last heard 5 minutes ago" },
+  { Sign::HEAD, 0, ACC, "", "Heard" },
+  { Sign::BARS, 4, GOOD, "", "Signal, 4 bars is best" },
+  { Sign::BARS, 3, DIM, "", "Grey: silent for 30 min" },
+  { Sign::TEXT, 0, GOOD, "hears", "It hears you too" },
+  { Sign::TEXT, 0, DIM, "dBm", "Strength, -80 beats -110" },
+  { Sign::TEXT, 0, DIM, "SNR", "Signal over noise" },
+  { Sign::TEXT, 0, DIM, "12x", "Packets received from it" },
+  { Sign::HEAD, 0, ACC, "", "Live" },
+  { Sign::TEXT, 0, C3, "Adv.", "A station announces itself" },
+  { Sign::TEXT, 0, ACC, "Chan.", "Message in a channel" },
+  { Sign::TEXT, 0, GOOD, "Mess.", "Message to one person" },
+  { Sign::TEXT, 0, DIM, "Ack", "Confirms a message" },
+  { Sign::TEXT, 0, C2, "Trace", "Ping on its way" },
+  { Sign::TEXT, 0, GOOD, "6", "Right side: the SNR" },
+  { Sign::HEAD, 0, ACC, "", "Top bar" },
+  { Sign::TAB, 0, ACC, "", "This screen, of five" },
+  { Sign::TAB, 1, WARN, "", "Unread in Chats" },
+  { Sign::ICON, SAT, GOOD, "", "GPS has a position" },
+  { Sign::ICON, SAT, WARN, "", "GPS is searching" },
+  { Sign::ICON, MUTE, DIM, "", "Sound is off" },
+  { Sign::ICON, MOON, DIM, "", "Sleeps with screen off" },
+  { Sign::ICON, PHONE, GOOD, "", "Phone is connected" },
+  { Sign::ICON, WIFI, DIM, "", "Wi-Fi or hotspot is ready" },
+  { Sign::ICON, WIFI, GOOD, "", "An app is connected" },
+  { Sign::ICON, WIFI, WARN, "", "Wi-Fi not connected yet" },
+  { Sign::BATTERY, 80, GOOD, "", "Battery" },
+  { Sign::BATTERY, 20, WARN, "", "Below 26%, red at 10%" },
+  { Sign::HEAD, 0, ACC, "", "Keys" },
+  { Sign::TEXT, 0, TXT, "Tab", "Next screen" },
+  { Sign::TEXT, 0, TXT, "Enter", "Open, send" },
+  { Sign::TEXT, 0, TXT, "Esc", "Back" },
+  { Sign::TEXT, 0, TXT, "Opt", "Menu of this screen" },
+  { Sign::TEXT, 0, TXT, "h", "This legend" },
+  { Sign::TEXT, 0, TXT, "Ctrl H", "Legend in chat, Nodes" },
+  { Sign::TEXT, 0, TXT, "Ctrl T", "Stop sending" },
+};
+constexpr int SIGN_COUNT = sizeof SIGNS / sizeof *SIGNS;
+}
+
+void App::scrollLegend(int d) { legendTop = std::max(0, std::min(SIGN_COUNT - 7, legendTop + d)); }
+
+/** Starts with the part about the screen it was opened from. */
+void App::openLegend() {
+  const char *part = "Top bar";
+  switch (page()) {
+    case Page::Chats: part = "Chats"; break;
+    case Page::Chat: case Page::Message: part = "Messages you sent"; break;
+    case Page::Nodes: case Page::Node: part = "Nodes"; break;
+    case Page::Heard: part = "Heard"; break;
+    case Page::Live: part = "Live"; break;
+    default: break;
+  }
+  legendTop = 0;
+  for (int i = 0; i < SIGN_COUNT; i++) if (SIGNS[i].kind == Sign::HEAD && !strcmp(SIGNS[i].means, part)) scrollLegend(i);
+  push(Page::Legend);
+}
+
+void App::drawLegend() {
+  header("Legend");
+  for (int i = 0; i < 7 && legendTop + i < SIGN_COUNT; i++) {
+    const Sign &g = SIGNS[legendTop + i];
+    int y = TOP + i * 16 + 1;
+    if (g.kind == Sign::HEAD) { int w = put(canvas, S, 6, y + 13, g.means, g.color); canvas.fillRect(12 + w, y + 8, W - 20 - w, 1, (uint32_t)FAINT); continue; }
+    switch (g.kind) {
+      case Sign::ICON: icon(canvas, (Icon)g.arg, 17, y + 3, g.color); break;
+      case Sign::BARS: bars(canvas, 15, y + 3, g.arg, g.color); break;
+      case Sign::BATTERY: battery(canvas, 12, y + 3, g.arg); break;
+      case Sign::PILL: pill(canvas, 14, y + 1, 16, 14, g.color); put(canvas, S, 22, y + 13, g.mark, BG, 16, CENTER); break;
+      case Sign::TAB: if (g.arg) canvas.fillRect(20, y + 7, 4, 4, (uint32_t)g.color); else canvas.fillRect(19, y + 6, 6, 6, (uint32_t)g.color); break;
+      case Sign::FRAME: canvas.fillRoundRect(10, y + 2, 24, 12, 4, (uint32_t)THEIRS); canvas.drawRoundRect(10, y + 2, 24, 12, 4, (uint32_t)g.color); break;
+      default: put(canvas, S, 22, y + 13, g.mark, g.color, 44, CENTER);
+    }
+    put(canvas, S, 48, y + 13, g.means, TXT, W - 54);
+  }
+  scrollbar(SIGN_COUNT, 7, legendTop, TOP, 7 * 16);
 }
 
 void App::drawQr() {

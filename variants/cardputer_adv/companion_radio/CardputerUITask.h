@@ -49,6 +49,7 @@ public:
   bool sendChannel(int slot, const char *text) override { return the_mesh_cp.sendChannel(slot, text); }
   bool sending(uint16_t id, uint8_t &attempt, uint8_t &total) override { return the_mesh_cp.sending(id, attempt, total); }
   void cancelSending() override { the_mesh_cp.cancelSending(); }
+  void dropSending(const uint8_t *key) override { the_mesh_cp.dropSending(key); }
   bool sendAdvert(bool flood) override { return the_mesh_cp.sendAdvert(flood); }
   bool discover() override { return the_mesh_cp.discover(); }
   bool startTrace(const uint8_t *key) override { return the_mesh_cp.startTrace(key); }

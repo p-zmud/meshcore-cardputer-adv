@@ -97,6 +97,7 @@ struct Fake : Backend {
   }
   bool sending(uint16_t id, uint8_t &a, uint8_t &n) override { a = 2; n = 6; return id && id == busyId; }
   void cancelSending() override { log.push_back("cancel"); busyId = 0; }
+  void dropSending(const uint8_t *key) override { auto c = get(key); log.push_back(std::string("drop ") + (c ? c->name : "?")); }
   bool sendAdvert(bool flood) override { log.push_back(flood ? "advert flood" : "advert near"); return true; }
   bool discover() override { log.push_back("discover"); return true; }
   bool startTrace(const uint8_t *key) override { log.push_back("trace"); tr = Trace(); tr.state = 1; memcpy(tr.key, key, 32); return true; }
@@ -159,6 +160,7 @@ struct Probe {
   const uint8_t *chat() const { return a.chatKey; }
   const uint8_t *node() const { return a.nodeKey; }
   int rows() const { return a.rowCount; }
+  int legend() const { return a.legendTop; }
   /** Opens the menu and stops at the entry. False when it is not there. */
   bool point(const char *label) {
     h.opt();

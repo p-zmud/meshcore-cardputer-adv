@@ -195,12 +195,17 @@ void App::heardKey(const radio::Station &st, uint8_t k[8]) {
 void App::key(const KeyInput &k) {
   dirty = true;
   if (k.key == KEY_NONE) {
-    if (k.mod.opt && page() != Page::Menu && page() != Page::Edit && page() != Page::Confirm) openMenu();
+    if (k.mod.opt && page() != Page::Menu && page() != Page::Edit && page() != Page::Confirm && page() != Page::Legend) openMenu();
     else if (k.mod.opt && page() == Page::Menu) pop();
     return;
   }
   const int key = k.key;
   const bool esc = key == KEY_ESC, enter = key == KEY_RETURN, left = key == ARROW_LEFT, right = key == ARROW_RIGHT;
+
+  // h explains the signs. Where letters are text it needs Ctrl
+  if (key == KEY_H && page() == Page::Legend) { pop(); return; }
+  if (key == KEY_H && page() != Page::Menu && page() != Page::Edit && page() != Page::Confirm && page() != Page::Qr
+      && (k.mod.ctrl || (page() != Page::Chat && page() != Page::Nodes))) { openLegend(); return; }
 
   if (depth == 0) {
     if (key == KEY_TAB) { setTab(tab + (k.mod.shift ? -1 : 1)); return; }
@@ -308,6 +313,10 @@ void App::key(const KeyInput &k) {
       return;
 
     case Page::Qr: pop(); return;
+    case Page::Legend:
+      if (key == ARROW_UP || key == ARROW_DOWN) scrollLegend((key == ARROW_UP ? -1 : 1) * (k.mod.fn ? 7 : 1));
+      else if (enter) pop();
+      return;
 
     case Page::Menu:
       if (listKey(k, menuPos, itemCount, 7) || !enter || menuPos.sel >= itemCount) return;
@@ -459,6 +468,21 @@ void App::openMenu() {
   itemCount = 0;
   menuPos = ListPos();
   switch (page()) {
+    case Page::Chats: { // the chosen chat can go without opening it
+      buildRows();
+      if (!follow(chatsPos, rowCount, [&](int i, uint8_t *k) { chatRowKey(i, k); }, true) || chatsPos.sel >= rowCount) break;
+      int r = rows[chatsPos.sel];
+      Channel ch;
+      chat::Chat *c = r < 0 ? b.chats().at(-1 - r) : nullptr;
+      if (r >= 0 ? !b.channel(r, ch) : !c) break;
+      isChannel = r >= 0;
+      memset(chatKey, 0, sizeof chatKey);
+      memcpy(chatKey, isChannel ? ch.secret : c->key, isChannel ? 16 : 32);
+      loadChatInfo();
+      snprintf(removeLabel, sizeof removeLabel, "Remove %s", chatName);
+      add(removeLabel, isChannel ? Do::RemoveChannel : Do::RemoveChat);
+      break;
+    }
     case Page::Chat:
       if (b.chats().count()) { uint8_t x, y; for (int i = 0; i < b.chats().count(); i++) if (b.sending(b.chats().msg(i).id, x, y)) { add("Stop sending", Do::CancelSending); break; } }
       if (isChannel) {
@@ -469,6 +493,7 @@ void App::openMenu() {
       } else {
         add("Contact details", Do::NodeInfo);
         add("Clear this history", Do::ClearHistory);
+        add("Remove this chat", Do::RemoveChat);
       }
       break;
     case Page::Nodes:
@@ -488,6 +513,7 @@ void App::openMenu() {
   add("Add a channel", Do::AddChannel);
   add("Show my contact (QR)", Do::ShowQr);
   add("Open on phone or computer", Do::WebPage);
+  add("Legend and keys", Do::Legend);
   add("Settings", Do::OpenSettings);
   add("Restart", Do::Restart);
   add("Power off", Do::PowerOff);
@@ -565,6 +591,16 @@ void App::run(Do what) {
       if (!loadChatInfo()) { home(); toast("It was removed already"); return; }
       if (b.removeChannel(chatSlot)) { home(); rowsRev = 0xFFFFFFFF; rowCount = 0; toast("Channel removed"); }
       return;
+    case Do::RemoveChat:
+      if (!confirmed) { snprintf(t, sizeof t, "Remove %s from Chats? Its messages are deleted, the contact stays.", chatName); confirm(t, what); return; }
+      b.dropSending(chatKey);
+      b.chats().forget(false, chatKey);
+      home();
+      rowsRev = 0xFFFFFFFF;
+      rowCount = 0;
+      toast("Chat removed");
+      return;
+    case Do::Legend: openLegend(); return;
     case Do::ClearHistory:
       if (!confirmed) { snprintf(t, sizeof t, "Delete all messages of %s from the card?", chatName); confirm(t, what); return; }
       b.chats().forget(isChannel, chatKey);

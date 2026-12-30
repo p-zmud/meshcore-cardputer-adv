@@ -165,6 +165,8 @@ void CardputerUITask::console() {
           case 'D': k.key = (Keyboard::Key)Keyboard::ARROW_DOWN; break;
           case 'L': k.key = (Keyboard::Key)Keyboard::ARROW_LEFT; break;
           case 'R': k.key = (Keyboard::Key)Keyboard::ARROW_RIGHT; break;
+          case 'H': k.key = Keyboard::KEY_H; k.mod.ctrl = true; break;
+          case 'h': k.key = Keyboard::KEY_H; k.text = k.plain = one; break;
           default: k.key = Keyboard::KEY_Q; k.text = k.plain = one;
         }
         app.key(k);

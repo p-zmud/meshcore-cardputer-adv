@@ -53,6 +53,7 @@ public:
   bool sendChannel(int slot, const char *text);
   bool sending(uint16_t id, uint8_t &attempt, uint8_t &total) const;
   void cancelSending() { _outbox.cancel(millis()); }
+  void dropSending(const uint8_t key[32]) { _outbox.drop(key); }
   bool sendAdvert(bool flood);
   bool discover();
   bool startTrace(const uint8_t key[32]);

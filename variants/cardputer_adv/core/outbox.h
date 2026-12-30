@@ -90,6 +90,10 @@ public:
   void cancel(uint32_t now) {
     for (auto &m : q) if (m.used && m.active) giveUp(m, now);
   }
+  /** Forgets everything on its way to one station, its conversation is being removed. */
+  void drop(const uint8_t key[32]) {
+    for (auto &m : q) if (m.used && !memcmp(m.key, key, 32)) m.used = m.active = false;
+  }
 
 private:
   OutboxHost &host;

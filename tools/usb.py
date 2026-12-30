@@ -3,7 +3,7 @@
 
     usb.py <port> info                how it is doing: memory, stack, packets
     usb.py <port> shot picture.png    what is on the screen
-    usb.py <port> keys "Thello E"     types; capitals are keys: E enter, X esc, T tab, B backspace, O opt, U D L R arrows
+    usb.py <port> keys "Thello E"     types; capitals are keys: E enter, X esc, T tab, B backspace, O opt, H Ctrl+H, U D L R arrows
 """
 import sys
 import time

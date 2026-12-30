@@ -103,6 +103,46 @@ static void testWebPage() {
   delete w;
 }
 
+static void testRemove() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
+  uint8_t marta[32], hiking[16]; memcpy(marta, f.list[2].key, 32); memcpy(hiking, f.chans[1].secret, 16);
+  int rows = p.rows(); size_t people = f.list.size();
+  // next to clearing the history, for people too
+  w->app.openChat(false, marta); CHECK(!p.point("Remove this channel") && p.menu("Remove this chat") && p.page() == Page::Confirm);
+  h.esc(); CHECK(p.page() == Page::Chat && f.store.find(false, marta)); // no means no
+  h.type("wait"); h.enter(); // still on its way
+  p.menu("Remove this chat"); h.enter(); CHECK(p.page() == Page::Chats && !f.store.find(false, marta) && p.rows() == rows - 1);
+  CHECK(w->did("drop Marta") && !w->did("cancel") && f.list.size() == people); // the contact stays
+  { chat::Store again(f.files, "/c", "/d"); again.begin(); CHECK(!again.find(false, marta)); } // gone after a restart, too
+  // straight from the list: what is chosen, not what came to its place meanwhile
+  h.enter(); while (memcmp(p.chat(), hiking, 16)) { h.esc(); h.down(); h.enter(); } h.esc();
+  f.t += 1000; f.store.add(true, f.chans[2].secret, demo::in(f, "Ola: first now", 0, -90, 20), false); w->app.changed(); w->app.tick();
+  CHECK(p.point("Remove #hiking"));
+  f.t += 1000; f.store.add(true, f.chans[0].secret, demo::in(f, "Ola: me too", 0, -90, 20), false); w->app.changed(); w->app.tick();
+  h.enter(); CHECK(p.page() == Page::Confirm && strstr(p.question(), "#hiking")); h.enter();
+  CHECK(!f.chans[1].name[0] && f.chans[0].name[0] && f.chans[2].name[0] && p.page() == Page::Chats);
+  // a draft for another chat is not touched by the menu of the list
+  w->app.openChat(true, f.chans[0].secret); h.type("a draft"); h.esc(); h.opt(); h.esc(); w->app.openChat(true, f.chans[0].secret); SAME(p.box(), "a draft"); h.back(20); h.esc();
+  while (p.rows()) { h.opt(); h.enter(); h.enter(); } // the whole list
+  h.opt(); CHECK(p.page() == Page::Menu); h.esc(); CHECK(p.page() == Page::Chats && f.list.size() == people);
+  delete w;
+}
+
+static void testLegend() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p;
+  auto press = [&](bool ctrl) { KeyInput i; i.key = Keyboard::KEY_H; i.mod.ctrl = ctrl; i.text = i.plain = "h"; w->app.key(i); w->app.tick(); };
+  press(false); CHECK(p.page() == Page::Legend); h.up(); CHECK(p.legend() == 0); h.down(200); int end = p.legend(); h.down(); CHECK(end > 20 && p.legend() == end); h.opt(); CHECK(p.page() == Page::Legend);
+  press(false); CHECK(p.page() == Page::Chats);
+  press(false); h.esc(); CHECK(p.page() == Page::Chats);
+  h.enter(); press(false); CHECK(p.page() == Page::Chat); SAME(p.box(), "h"); // a letter in a message
+  press(true); CHECK(p.page() == Page::Legend && p.legend() > 0); h.esc(); CHECK(p.page() == Page::Chat); SAME(p.box(), "h"); h.back(); h.esc();
+  h.tab(); press(false); CHECK(p.page() == Page::Nodes); press(true); CHECK(p.page() == Page::Legend); h.esc(); h.esc(); // a letter in the search
+  for (int i = 0; i < 3; i++) { h.tab(); press(false); CHECK(p.page() == Page::Legend); h.esc(); }
+  p.openSettings(); p.setting(Set::Name); h.enter(); std::string before = p.field(); press(false); CHECK(p.page() == Page::Edit); SAME(p.field(), before + "h"); h.esc(); h.esc();
+  CHECK(p.menu("Legend and keys") && p.page() == Page::Legend);
+  delete w;
+}
+
 /** Lists change their order while somebody chooses from them. */
 static void testMovingLists() {
   auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f; auto &app = w->app;
@@ -335,7 +375,7 @@ static void testEmoji() {
 }
 
 int main() {
-  testEmoji(); testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testSettings(); testWebPage(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
+  testEmoji(); testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testRemove(); testLegend(); testSettings(); testWebPage(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
   printf("app and web: %d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

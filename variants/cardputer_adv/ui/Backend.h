@@ -111,6 +111,7 @@ public:
   virtual bool sendChannel(int slot, const char *text) = 0;
   virtual bool sending(uint16_t id, uint8_t &attempt, uint8_t &total) = 0;
   virtual void cancelSending() = 0;
+  virtual void dropSending(const uint8_t *key) = 0; // only to this station, without a trace
   virtual bool sendAdvert(bool flood) = 0;
   virtual bool discover() = 0;
   virtual bool startTrace(const uint8_t *key) = 0;
