@@ -51,7 +51,7 @@ struct Fake : Backend {
     set.brightness = 6; set.screenOff = 30; set.volume = 5; set.wake = set.gps = set.autoAdd = true;
     strcpy(set.webKey, "k7mw-2xpt");
     for (int i = 0; i < 32; i++) stat.key[i] = i * 37 + 11;
-    stat.battery = 82; stat.millivolts = 4006; stat.gpsOn = stat.gpsFix = true; stat.satellites = 9; stat.lat = 48.2082; stat.lon = 16.3738;
+    stat.clockSure = true; stat.battery = 82; stat.millivolts = 4006; stat.gpsOn = stat.gpsFix = true; stat.satellites = 9; stat.lat = 48.2082; stat.lon = 16.3738;
     stat.pin = 123456; stat.received = 1284; stat.sent = 37; stat.errors = 21; stat.airtimeTx = 42; stat.uptime = 7500; stat.freeRam = 71000; stat.noise = -112;
     strcpy(stat.version, "plus 1.0 (1.18.0)"); strcpy(stat.hotspot, "Cardputer-0B30"); strcpy(stat.webKey, "k7mw-2xpt");
   }

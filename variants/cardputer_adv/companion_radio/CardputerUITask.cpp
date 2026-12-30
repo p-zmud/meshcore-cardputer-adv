@@ -136,8 +136,8 @@ void CardputerUITask::console() {
     line[n] = 0;
     n = 0;
     if (line[0] == 'i') {
-      Serial.printf("[INFO] %s up=%lu heap=%u min=%u block=%u stack=%u web=%u rx=%lu err=%lu link=%d reset=%d screen=%d push=%lu mv=%d usb=%d\n", FIRMWARE_VERSION, millis() / 1000, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap(),
-                    (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned)webStack, (unsigned long)radio_driver.getPacketsRecv(), (unsigned long)radio_driver.getPacketsRecvErrors(), (int)link, (int)esp_reset_reason(), display_on, (unsigned long)display.pushTime, (int)batteryMv, HWCDC::isPlugged());
+      Serial.printf("[INFO] %s up=%lu heap=%u min=%u block=%u stack=%u web=%u rx=%lu err=%lu link=%d reset=%d screen=%d push=%lu mv=%d usb=%d clock=%lu sure=%d\n", FIRMWARE_VERSION, millis() / 1000, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap(),
+                    (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned)webStack, (unsigned long)radio_driver.getPacketsRecv(), (unsigned long)radio_driver.getPacketsRecvErrors(), (int)link, (int)esp_reset_reason(), display_on, (unsigned long)display.pushTime, (int)batteryMv, HWCDC::isPlugged(), (unsigned long)now(), the_mesh_cp.clockSure());
     } else if (line[0] == 's') {
       wake();
       app.changed();
@@ -225,6 +225,8 @@ bool CardputerUITask::contact(int i, Contact &c) {
   c.pathLen = x->out_path_len;
   memcpy(c.path, x->out_path, sizeof c.path);
   c.heard = x->lastmod;
+  Advert a;
+  if (the_mesh_cp.advertOf(c.key, a)) c.heard = now() - (millis() - a.ms) / 1000; // right even while the clock is not
   c.lat6 = x->gps_lat;
   c.lon6 = x->gps_lon;
   return true;
@@ -260,6 +262,7 @@ void CardputerUITask::status(Status &s) {
   s.gpsOn = !strcmp(sensors.getSettingValue(0), "1");
   s.gpsFix = s.gpsOn && gps->isValid();
   s.satellites = s.gpsOn ? gps->satellitesCount() : 0;
+  s.clockSure = the_mesh_cp.clockSure();
   s.lat = sensors.node_lat;
   s.lon = sensors.node_lon;
   s.phone = the_mesh_cp.phoneConnected();

@@ -141,7 +141,7 @@ void Api::state(Json &j) {
   b.status(st);
   b.settings(s);
   int p = radio::presetOf(s.freq, s.bw, s.sf, s.cr);
-  j.raw("{\"version\":").str(st.version).f(",\"now\":%u,\"clock\":%d,\"tz\":%d,\"name\":", (unsigned)b.now(), text::clockSet(b.now()), s.tz).str(s.name).raw(",\"key\":").hex(st.key, 32);
+  j.raw("{\"version\":").str(st.version).f(",\"now\":%u,\"clock\":%d,\"sure\":%d,\"tz\":%d,\"name\":", (unsigned)b.now(), text::clockSet(b.now()), st.clockSure, s.tz).str(s.name).raw(",\"key\":").hex(st.key, 32);
   j.f(",\"battery\":%d,\"mv\":%u,\"gps\":%d,\"fix\":%d,\"sats\":%d,\"lat\":", st.battery, st.millivolts, st.gpsOn, st.gpsFix, st.satellites).num(st.lat, 6).raw(",\"lon\":").num(st.lon, 6);
   j.f(",\"link\":%d,\"app\":%d,\"address\":", (int)st.link, st.phone).str(st.address);
   j.raw(",\"radio\":{\"preset\":").str(p < 0 ? "" : radio::PRESETS[p].name).raw(",\"freq\":").num(s.freq, 3).raw(",\"bw\":").num(s.bw, 2).f(",\"sf\":%u,\"cr\":%u,\"power\":%d,\"noise\":%d}", s.sf, s.cr, s.power, st.noise);
@@ -211,10 +211,12 @@ void Api::chat(const char *query, Json &j) {
 
 void Api::contacts(Json &j) {
   Advert a;
+  b.status(st);
   j.raw("[");
   bool first = true;
   for (int i = 0; i < b.contacts() && j.alive; i++) {
     if (!b.contact(i, c)) continue;
+    if (!st.clockSure && !b.advert(c.key, a)) c.heard = 0; // how long ago is not known
     j.raw(first ? "{\"key\":" : ",{\"key\":").hex(c.key, 32).raw(",\"name\":").str(c.name).f(",\"type\":%u,\"fav\":%d,\"heard\":%u", c.type, c.fav, (unsigned)c.heard);
     first = false;
     if (geo::valid(c.lat6 / 1e6, c.lon6 / 1e6)) j.raw(",\"lat\":").num(c.lat6 / 1e6, 6).raw(",\"lon\":").num(c.lon6 / 1e6, 6);

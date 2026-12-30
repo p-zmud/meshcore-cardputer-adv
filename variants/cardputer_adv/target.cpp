@@ -6,6 +6,7 @@
 CardputerAdvBoard board;
 RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, SPI);
 WRAPPER_CLASS radio_driver(radio, board);
+RTC_NOINIT_ATTR KeptClock kept_clock;
 CardputerClock rtc_clock;
 
 MicroNMEALocationProvider nmea = MicroNMEALocationProvider(Serial1, &rtc_clock);

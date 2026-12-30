@@ -335,7 +335,7 @@ static void testClock() {
     CHECK(n.start(1715770351) == T); }          // never set
   { NetClock n; n.saved(T); n.saved(T - 5); CHECK(n.start(WRONG) == WRONG); } // two are not enough
   { NetClock n; for (int i = 0; i < 100; i++) n.saved(T - i * 60); CHECK(n.start(WRONG) == T); }
-  { NetClock n; CHECK(n.start(WRONG) == WRONG); }
+  { NetClock n; CHECK(n.start(WRONG) == WRONG && !n.sure); }
   uint8_t a[6] = { 1 }, b[6] = { 2 }, c[6] = { 3 }, d[6] = { 4 };
   { NetClock n;                                 // running for 100, 160 and 400 seconds
     CHECK(!n.heard(a, T, WRONG, 100) && !n.heard(a, T + 30, WRONG + 30, 130) && !n.heard(b, T + 60, WRONG + 60, 160)); // twice the same station

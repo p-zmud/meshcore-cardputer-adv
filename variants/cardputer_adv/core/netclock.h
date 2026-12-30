@@ -20,6 +20,8 @@ class NetClock {
   static bool close(int64_t a, int64_t b) { return a - b <= (int64_t)CLOSE && b - a <= (int64_t)CLOSE; }
 
 public:
+  bool sure = false; // enough stations have agreed since the start
+
   /** The time a saved contact last signed. */
   void saved(uint32_t t) {
     if (_savedCount == SAVED && _saved[SAVED - 1] >= t) return;
@@ -50,6 +52,7 @@ public:
     int agree = 0;
     for (int i = 0; i < _heardCount; i++) if (close(_heard[i].started, started)) { sum += _heard[i].started - started; agree++; }
     if (agree < NEED) return 0;
+    sure = true;
     int64_t right = started + sum / agree + up;
     return close(right, now) ? 0 : (uint32_t)right;
   }

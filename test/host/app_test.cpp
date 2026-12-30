@@ -291,6 +291,18 @@ static const char *skip(const char *p) {
 }
 static bool json(const std::string &s) { const char *e = skip(s.c_str()); return e && !*e; }
 static std::string get(web::Api &a, const char *path, const std::string &q = "") { Out o; CHECK(a.get(path, q.c_str(), o)); CHECK(json(o.s)); return o.s; }
+
+/** After switching on, the clock goes on from the newest contact, which then looks as if it had just been heard. */
+static void testUnsureClock() {
+  auto *w = new World; auto &f = w->f; web::Api api(f);
+  auto times = [&] { std::string s = get(api, "/api/contacts"); int n = 0; for (size_t p = 0; (p = s.find("\"heard\":0", p)) != std::string::npos; p++) n++; return n; };
+  int before = times(), silent = 0; Advert a; for (auto &c : f.list) silent += !f.advert(c.key, a);
+  CHECK(silent > 0 && before < silent);
+  f.stat.clockSure = false; CHECK(times() >= silent); // only what was heard since the start has a time
+  CHECK(get(api, "/api/state").find("\"sure\":0") != std::string::npos);
+  f.stat.clockSure = true; CHECK(times() == before);
+  delete w;
+}
 static std::string value(const std::string &s, const std::string &key, size_t from = 0) { size_t p = s.find("\"" + key + "\":\"", from); if (p == std::string::npos) return ""; p += key.size() + 4; return s.substr(p, s.find('"', p) - p); }
 
 static void testWeb() {
@@ -416,7 +428,7 @@ static void testEmoji() {
 }
 
 int main() {
-  testEmoji(); testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testRemove(); testLegend(); testSettings(); testWebPage(); testWebKey(); testWifi(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
+  testEmoji(); testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testRemove(); testLegend(); testSettings(); testWebPage(); testUnsureClock(); testWebKey(); testWifi(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
   printf("app and web: %d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

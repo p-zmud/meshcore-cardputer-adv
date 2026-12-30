@@ -15,6 +15,8 @@ First version of the fork, based on MultiMote's 2026.10.1 with MeshCore 1.18.0.
 * A bolt on the battery while a computer powers the Cardputer over USB
 * Settings on the device: country, radio, brightness, colours, screen time, volume
 * `Opt` → **Connect to Wi-Fi** shows the networks around you to choose from, and a wrong password is not saved
+* No made-up "heard just now" after switching on: until the clock is set, times are shown as `-`, and wrong ones are repaired
+* A correct clock survives a restart
 * A new web password works at once, without a restart
 * Own hotspot, and a web page with chats, stations, packets and settings
 * Apps over Wi-Fi (TCP port 5000) have to be switched on, they need no password

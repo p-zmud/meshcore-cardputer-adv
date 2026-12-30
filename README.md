@@ -27,7 +27,7 @@ It is a fork of [MultiMote/meshcore-cardputer-adv](https://github.com/MultiMote/
 | Settings | Several need the phone | All on the device: country, brightness, light colours, volume, screen time |
 | No SD card or cap | Stops until you restart it | Says what to do and goes on when it is there |
 | Emoji | An empty square | Small colour pictures in chats and names |
-| Clock | A wrong date stays, even the phone cannot turn it back | Corrected by the stations around you: three that agree are enough. GPS, phone and web page set it too |
+| Clock | A wrong date stays, even the phone cannot turn it back | Corrected by the stations around you: three that agree are enough. GPS, phone and web page set it too. Until then it shows `--:--`, and `-` instead of a guessed "last heard" |
 
 ## Guide
 

@@ -44,6 +44,7 @@ public:
   bool phoneConnected() const; // in main.cpp
 
   int contactCount() const { return getNumContacts(); }
+  bool clockSure() const;
   ContactInfo *contactAt(int i) { return i >= 0 && i < getNumContacts() ? slots() + MAX_ANON_CONTACTS + i : nullptr; }
   ContactInfo *contactBy(const uint8_t key[32]) { return lookupContactByPubKey(key, 32); }
   int matchContacts(const uint8_t *key, uint8_t len, bool relay, ContactInfo *&first);
@@ -112,6 +113,8 @@ private:
   Advert _adverts[24];
   NetClock _clock;
   void repairContacts();
+  uint32_t _lastClock = 0;
+  bool _clockWasKnown = false;
 
   uint32_t _lastRx = 0, _discoverTag = 0, _traceTag = 0, _traceAt = 0, _loginUntil = 0;
   uint8_t _loginKey[32];

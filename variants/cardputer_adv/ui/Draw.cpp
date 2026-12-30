@@ -43,7 +43,7 @@ void App::header(const char *title, const char *side) {
   int x = W - 25;
   battery(canvas, x, 4, st.battery, st.usb);
   text::when(t, sizeof t, b.now(), b.now(), s.tz);
-  if (t[0]) x -= 5 + put(canvas, S, x - 4, 13, t, TXT, 60, RIGHT);
+  if (t[0]) x -= 5 + put(canvas, S, x - 4, 13, st.clockSure ? t : "--:--", st.clockSure ? TXT : DIM, 60, RIGHT);
   if (st.phone || st.link != Link::Bluetooth) { x -= 14; icon(canvas, st.link == Link::Bluetooth ? PHONE : WIFI, x, 3, st.phone ? GOOD : st.address[0] ? DIM : WARN); }
   if (depth == 0) {
     if (s.sleep) { x -= 14; icon(canvas, MOON, x, 3, DIM); }
@@ -181,6 +181,8 @@ void App::drawNodes() {
     return;
   }
   static Contact c;
+  Status st;
+  b.status(st);
   for (int i = 0; i < 7 && nodesPos.top + i < orderCount; i++) {
     if (!b.contact(order[nodesPos.top + i], c)) continue;
     int y = TOP + i * 16 + 1;
@@ -188,6 +190,8 @@ void App::drawNodes() {
     icon(canvas, typeIcon(c.type), 5, y + 2, nameColor(c.name));
     text::age(t, sizeof t, b.now() - c.heard);
     if (!text::known(c.heard, b.now()) || b.now() < c.heard) snprintf(t, sizeof t, "-");
+    Advert latest;
+    if (!st.clockSure && !b.advert(c.key, latest)) snprintf(t, sizeof t, "-"); // how long the device was off is not known
     put(canvas, S, W - 6, y + 13, t, TXT, 40, RIGHT);
     double km;
     if (sortBy == Do::SortDistance && distanceTo(c, km)) geo::distance(t, sizeof t, km);
@@ -318,7 +322,7 @@ void App::drawStatus() {
   int p = radio::presetOf(s.freq, s.bw, s.sf, s.cr);
   snprintf(t, sizeof t, "%s%s%.3f MHz SF%u BW%g CR%u, %d dBm", p < 0 ? "" : radio::PRESETS[p].name, p < 0 ? "" : ": ", s.freq, s.sf, s.bw, s.cr, s.power);
   para("Radio", t);
-  snprintf(t, sizeof t, "%u in, %u out, %u bad", (unsigned)st.received, (unsigned)st.sent, (unsigned)st.errors);
+  snprintf(t, sizeof t, "%u in, %u out, %u bad since the start", (unsigned)st.received, (unsigned)st.sent, (unsigned)st.errors);
   para("Packets", t);
   if (st.link != Link::Bluetooth) snprintf(t, sizeof t, "%s %s%s", st.link == Link::Hotspot ? "hotspot" : "Wi-Fi", st.address[0] ? st.address : "connecting...", st.phone ? ", app connected" : "");
   else if (st.phone) snprintf(t, sizeof t, "connected over Bluetooth");
@@ -760,6 +764,7 @@ constexpr Sign SIGNS[] = {
   { Sign::TEXT, 0, DIM, "direct", "No repeater in between" },
   { Sign::TEXT, 0, DIM, "2 hop", "Over two repeaters" },
   { Sign::TEXT, 0, TXT, "5m", "Last heard 5 minutes ago" },
+  { Sign::TEXT, 0, TXT, "-", "Not known, clock not set" },
   { Sign::HEAD, 0, ACC, "", "Heard" },
   { Sign::NOTE, 0, DIM, "", "Stations your own radio picks" },
   { Sign::NOTE, 0, DIM, "", "up, no repeater in between." },

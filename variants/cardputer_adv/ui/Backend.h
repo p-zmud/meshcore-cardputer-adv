@@ -71,6 +71,7 @@ struct Status {
   uint16_t millivolts;
   bool gpsOn, gpsFix;
   int satellites;
+  bool clockSure;  // set by somebody who knows. Until then it goes on from the latest contact on the card
   double lat, lon; // 0, 0: unknown
   bool phone;      // a companion app is connected
   Link link;       // what runs now, a change needs a restart

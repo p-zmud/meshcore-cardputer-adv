@@ -19,7 +19,7 @@ SINGLE = ["help_nodes", "chats", "channel", "message_sent", "message_received", 
 # the signs of the legend (SIGNS in Draw.cpp), by row; "" is a heading or needs no picture
 SIGNS = ["", "channel", "person", "room", "repeater", "sensor", "", "mute", "unread", "unread_named",
          "", "try", "sending", "delivered", "failed", "sent", "relayed", "names_you",
-         "", "", "", "", "", "", "star", "", "", "",
+         "", "", "", "", "", "", "star", "", "", "", "",
          "", "", "", "", "", "", "bars", "bars_old", "", "", "", "",
          "", "", "", "", "", "", "", "", "", "", "", "",
          "", "tab", "tab_unread", "gps", "gps_searching", "", "moon", "phone", "wifi", "wifi_app", "wifi_waiting", "battery", "battery_low", "battery_usb"]

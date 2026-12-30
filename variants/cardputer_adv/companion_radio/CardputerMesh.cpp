@@ -4,7 +4,9 @@ void CardputerMesh::begin() {
   uint32_t kept = rtc_clock.getCurrentTime(); // survives a restart, but MeshCore replaces it with the time of the newest contact
   MyMesh::begin();
   for (int i = 0; i < contactCount(); i++) _clock.saved(contactAt(i)->last_advert_timestamp);
-  rtc_clock.guess(_clock.start(std::max(kept, rtc_clock.getCurrentTime())));
+  uint32_t newest = rtc_clock.getCurrentTime();
+  _clock.sure = rtc_clock.sure; // then it beats the contacts: some stations are days ahead
+  rtc_clock.guess(_clock.sure ? kept : _clock.start(std::max(kept, newest)));
   repairContacts();
   _store.loadCustomPrefs(custom);
   if (!_store.loadUiPrefs(ui) && getNodePrefs()->buzzer_quiet) ui.volume = 0; // first start after the original firmware
@@ -14,14 +16,17 @@ void CardputerMesh::begin() {
   chats.begin();
 }
 
+bool CardputerMesh::clockSure() const { return rtc_clock.known || _clock.sure; }
+
 /** Contacts saved while the clock was ahead would bring the wrong time back at the next start. */
 void CardputerMesh::repairContacts() {
   uint32_t now = rtc_clock.getCurrentTime();
   bool changed = false;
   for (int i = 0; i < contactCount(); i++) {
     ContactInfo *c = contactAt(i);
-    if (c->lastmod <= now + 3600) continue;
-    c->lastmod = std::min(c->last_advert_timestamp, now);
+    bool signedOk = text::clockSet(c->last_advert_timestamp) && c->last_advert_timestamp <= now + 60;
+    if (c->lastmod <= now + 60 && !(c->lastmod == 1 && signedOk && clockSure())) continue;
+    c->lastmod = signedOk ? c->last_advert_timestamp : 1; // 1: unknown, phones never ask for 0
     changed = true;
   }
   if (changed) _store.saveContacts(this, [](const ContactInfo &x) { return x.type != ADV_TYPE_NONE; });
@@ -39,7 +44,11 @@ void CardputerMesh::flush() {
 
 void CardputerMesh::loop() {
   MyMesh::loop();
-  uint32_t now = millis();
+  uint32_t now = millis(), clock = getRTCClock()->getCurrentTime();
+  if ((rtc_clock.known && !_clockWasKnown) || (clockSure() && !rtc_clock.sure) || clock + 60 < _lastClock) repairContacts(); // GPS, a phone, the owner or other stations have corrected it
+  _clockWasKnown = rtc_clock.known;
+  _lastClock = clock;
+  rtc_clock.sure = clockSure();
   _outbox.loop(now);
   if (trace.state == 1 && now - _traceAt > 15000) { trace.state = 3; _ui.changed(); }
   if (_loginUntil && (int32_t)(now - _loginUntil) >= 0) { _loginUntil = 0; _ui.loginResult(false, false); }
