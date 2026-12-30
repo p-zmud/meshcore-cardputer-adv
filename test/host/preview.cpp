@@ -48,7 +48,7 @@ int main(int, char **v) {
   look.point("Remove Public"); shot("menu_chats"); h.enter(); shot("remove_channel"); h.esc();
   app.openChat(false, marta); shot("direct"); look.point("Remove this chat"); shot("menu_direct"); h.enter(); shot("remove_chat"); h.esc();
   h.type("Leaving now"); h.enter(); shot("direct_sending"); h.up(1); h.enter(); shot("message_sending"); h.esc(); h.esc(); h.esc();
-  h.tab(); shot("nodes"); h.type("tow"); shot("nodes_search"); h.esc();
+  h.tab(); shot("nodes"); look.legendKey(); shot("help_nodes"); h.esc(); h.type("tow"); shot("nodes_search"); h.esc();
   look.point("Sort by distance"); shot("menu_nodes"); h.enter(); shot("nodes_distance");
   h.enter(); shot("node"); h.right(); h.right(); shot("node_actions"); h.left(); h.enter(); shot("node_3");
   h.esc(); h.tab(); shot("heard"); h.enter(); shot("node_heard"); look.press("Ping"); shot("node_ping");

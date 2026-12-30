@@ -202,10 +202,10 @@ void App::key(const KeyInput &k) {
   const int key = k.key;
   const bool esc = key == KEY_ESC, enter = key == KEY_RETURN, left = key == ARROW_LEFT, right = key == ARROW_RIGHT;
 
-  // h explains the signs. Where letters are text it needs Ctrl
+  // h explains the screen and its signs. Where letters are text it needs Ctrl; in Nodes only once a search has begun, and Shift begins one with h
   if (key == KEY_H && page() == Page::Legend) { pop(); return; }
   if (key == KEY_H && page() != Page::Menu && page() != Page::Edit && page() != Page::Confirm && page() != Page::Qr
-      && (k.mod.ctrl || (page() != Page::Chat && page() != Page::Nodes))) { openLegend(); return; }
+      && (k.mod.ctrl || (page() == Page::Nodes ? filter.empty() && !k.mod.shift : page() != Page::Chat))) { openLegend(); return; }
 
   if (depth == 0) {
     if (key == KEY_TAB) { setTab(tab + (k.mod.shift ? -1 : 1)); return; }

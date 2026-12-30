@@ -54,10 +54,10 @@ There are five screens: **Chats, Nodes, Heard, Live, Status**. The small squares
 | `Enter` | Open, send, confirm |
 | `Esc` | Back |
 | `Opt` | Menu for the screen you are on |
-| `h` | Legend: what the signs mean. In a chat and in Nodes, where letters are text, `Ctrl` + `H` |
+| `h` | Explains the screen and its signs. While you type, in a chat or a search, it is `Ctrl` + `H` |
 | `↑` in a chat | Chooses a message, `Enter` shows its details, reply or send again |
 | `Fn` + arrows in a chat | Moves when you have already typed something |
-| Letters in Nodes | Search |
+| Letters in Nodes | Search. To begin with an h, press `Shift` + `H` |
 | `Ctrl` + `T` | Stops sending |
 | `Ctrl` + `↑` | Brings the last sent text back |
 | `Alt` + a c e l n o s x z | ą ć ę ł ń ó ś ź ż, with `Shift` the capitals |
@@ -173,13 +173,13 @@ To get rid of a channel together with its messages, use **Clear this history** f
 
 <img src="images/guide/nodes_distance.png" width="380" alt="Stations sorted by distance"> <img src="images/guide/node.png" width="380" alt="Details of a person">
 
-Everybody whose announcement has reached you. Type to search, `Opt` sorts by last heard, name or distance and shows only people, repeaters or rooms. `Enter` opens the details with these actions:
+Everybody whose announcement has reached you, also from far away over repeaters. On the right you see how long ago that was. Type to search, `Opt` sorts by last heard, name or distance and shows only people, repeaters or rooms. `Enter` opens the details with these actions:
 
 - **Message**: write to a person or room. **Join**: enter a room.
 - **Ping**: asks a repeater or room to answer and shows the signal of every hop.
 - **Star**, **Forget route** (the next message looks for a new way), **Delete**.
 
-<img src="images/guide/node_ping_done.png" width="380" alt="Result of a ping">
+<img src="images/guide/node_ping_done.png" width="380" alt="Result of a ping"> <img src="images/guide/help_nodes.png" width="380" alt="Explanation after pressing h in Nodes">
 
 ### Heard
 

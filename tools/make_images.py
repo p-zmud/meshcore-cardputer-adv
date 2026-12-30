@@ -14,12 +14,12 @@ SHEETS = {
     "more": ["web_hotspot", "settings_link", "light_chats"],
 }
 # one picture each, for the guide
-SINGLE = ["chats", "channel", "message_sent", "message_received", "direct_sending", "nodes_distance", "node", "node_ping_done", "heard", "help_heard", "live", "help_live", "status",
+SINGLE = ["help_nodes", "chats", "channel", "message_sent", "message_received", "direct_sending", "nodes_distance", "node", "node_ping_done", "heard", "help_heard", "live", "help_live", "status",
           "menu_channel", "menu_direct", "menu_chats", "remove_channel", "add_channel", "country", "web_hotspot", "legend_0"]
 # the signs of the legend (SIGNS in Draw.cpp), by row; "" is a heading or needs no picture
 SIGNS = ["", "channel", "person", "room", "repeater", "sensor", "", "mute", "unread", "unread_named",
          "", "try", "sending", "delivered", "failed", "sent", "relayed", "names_you",
-         "", "star", "", "", "",
+         "", "", "", "", "", "", "star", "", "", "",
          "", "", "", "", "", "", "bars", "bars_old", "", "", "", "",
          "", "", "", "", "", "", "", "", "", "", "", "",
          "", "tab", "tab_unread", "gps", "gps_searching", "", "moon", "phone", "wifi", "wifi_app", "wifi_waiting", "battery", "battery_low", "battery_usb"]

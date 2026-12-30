@@ -729,6 +729,11 @@ constexpr Sign SIGNS[] = {
   { Sign::TEXT, 0, GOOD, "\xE2\x86\x91" "3", "3 stations relayed it" },
   { Sign::FRAME, 0, WARN, "", "It names you" },
   { Sign::HEAD, 0, ACC, "", "Nodes" },
+  { Sign::NOTE, 0, DIM, "", "Stations that announced" },
+  { Sign::NOTE, 0, DIM, "", "themselves, also from afar." },
+  { Sign::NOTE, 0, DIM, "", "Type letters to search." },
+  { Sign::NOTE, 0, DIM, "", "Enter: details, write, ping." },
+  { Sign::NOTE, 0, DIM, "", "Opt: sort, show only some." },
   { Sign::ICON, STAR, WARN, "", "Your favourite" },
   { Sign::TEXT, 0, DIM, "direct", "No repeater in between" },
   { Sign::TEXT, 0, DIM, "2 hop", "Over two repeaters" },
@@ -777,7 +782,7 @@ constexpr Sign SIGNS[] = {
   { Sign::TEXT, 0, TXT, "Esc", "Back" },
   { Sign::TEXT, 0, TXT, "Opt", "Menu of this screen" },
   { Sign::TEXT, 0, TXT, "h", "This legend" },
-  { Sign::TEXT, 0, TXT, "Ctrl H", "Legend in chat, Nodes" },
+  { Sign::TEXT, 0, TXT, "Ctrl H", "Legend while you type" },
   { Sign::TEXT, 0, TXT, "Ctrl T", "Stop sending" },
 };
 constexpr int SIGN_COUNT = sizeof SIGNS / sizeof *SIGNS;

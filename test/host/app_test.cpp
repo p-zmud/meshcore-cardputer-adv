@@ -136,7 +136,10 @@ static void testLegend() {
   press(false); h.esc(); CHECK(p.page() == Page::Chats);
   h.enter(); press(false); CHECK(p.page() == Page::Chat); SAME(p.box(), "h"); // a letter in a message
   press(true); CHECK(p.page() == Page::Legend && p.legend() > 0); h.esc(); CHECK(p.page() == Page::Chat); SAME(p.box(), "h"); h.back(); h.esc();
-  h.tab(); press(false); CHECK(p.page() == Page::Nodes); press(true); CHECK(p.page() == Page::Legend); h.esc(); h.esc(); // a letter in the search
+  h.tab(); press(false); CHECK(p.page() == Page::Legend); press(false); CHECK(p.page() == Page::Nodes); SAME(p.filter(), "");
+  h.type("t"); press(false); CHECK(p.page() == Page::Nodes); SAME(p.filter(), "th"); // a letter once a search has begun
+  press(true); CHECK(p.page() == Page::Legend); h.esc(); SAME(p.filter(), "th"); h.esc(); SAME(p.filter(), "");
+  { KeyInput i; i.key = Keyboard::KEY_H; i.mod.shift = true; i.text = i.plain = "H"; w->app.key(i); w->app.tick(); CHECK(p.page() == Page::Nodes); SAME(p.filter(), "H"); h.esc(); } // begins one
   for (int i = 0; i < 3; i++) { h.tab(); press(false); CHECK(p.page() == Page::Legend); h.esc(); }
   p.openSettings(); p.setting(Set::Name); h.enter(); std::string before = p.field(); press(false); CHECK(p.page() == Page::Edit); SAME(p.field(), before + "h"); h.esc(); h.esc();
   CHECK(p.menu("Legend and keys") && p.page() == Page::Legend);
