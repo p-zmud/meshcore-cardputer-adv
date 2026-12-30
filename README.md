@@ -215,6 +215,8 @@ Each row is one packet: how long ago, its kind, the station you received it from
 
 **Settings** are in every menu. `←` `→` change a value, `Enter` lets you type or choose it.
 
+**Refresh receiver** is for places with a strong transmitter nearby. It can leave the receiver deaf: nothing arrives any more, although stations are in reach. Switched on, the receiver starts anew every 4 seconds, as MeshCore advises for repeaters. It does not reach further than a receiver that works well, so it is off at first. Together with **Sleep with screen off** the Cardputer wakes up every 4 seconds for it, which takes more battery.
+
 ### Radio log
 
 To compare places, antennas or settings, switch on **Settings** → **Radio log on the card**. It is off at first. Every day gets a CSV file in `/meshcore_custom/log`, which a spreadsheet opens. The web page lists the files under **Settings** and downloads them.

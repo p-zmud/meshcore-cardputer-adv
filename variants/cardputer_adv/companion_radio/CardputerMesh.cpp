@@ -52,7 +52,7 @@ void CardputerMesh::setLog(bool on) {
 void CardputerMesh::logRadio() {
   const NodePrefs &p = *getNodePrefs();
   char t[100];
-  snprintf(t, sizeof t, "%s %.3f MHz SF%u BW%g CR%u %d dBm gain %s reset %d", PLUS_VERSION, p.freq, p.sf, p.bw, p.cr, p.tx_power_dbm, radio_driver.getRxBoostedGainMode() ? "boosted" : "normal", (int)esp_reset_reason());
+  snprintf(t, sizeof t, "%s %.3f MHz SF%u BW%g CR%u %d dBm gain %s refresh %u s reset %d", PLUS_VERSION, p.freq, p.sf, p.bw, p.cr, p.tx_power_dbm, radio_driver.getRxBoostedGainMode() ? "boosted" : "normal", p.agc_reset_interval * 4u, (int)esp_reset_reason());
   log.note("start", t);
 }
 

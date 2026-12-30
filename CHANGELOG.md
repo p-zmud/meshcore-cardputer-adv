@@ -24,6 +24,7 @@ First version of the fork, based on MultiMote's 2026.10.1 with MeshCore 1.18.0.
 * Up to 64 messages wait for a phone instead of 128. All of them are on the card anyway
 * A new web password works at once, without a restart
 * Radio log on the card, off at first: every packet with its signal, noise, battery and position, as a CSV file per day that the web page can download
+* **Refresh receiver** in the settings, off at first, against a receiver that strong signals nearby made deaf
 * Own hotspot, and a web page with chats, stations, packets and settings
 * Apps over Wi-Fi (TCP port 5000) have to be switched on, they need no password
 * Polish letters on `Alt`, without a layout file

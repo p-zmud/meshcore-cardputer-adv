@@ -62,6 +62,7 @@ struct Settings {
   bool apps;       // MeshCore apps may connect over Wi-Fi. They cannot send a password, so it is off at first
   uint32_t pin; // 0: a new one at every start
   bool gps, sleep, autoAdd;
+  bool refresh; // the receiver starts anew every few seconds, a strong signal can leave it deaf
   bool log; // what the radio hears and sends goes to the card, with the position
 };
 

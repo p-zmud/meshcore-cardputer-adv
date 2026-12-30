@@ -282,7 +282,7 @@ void Api::settings(Json &j) {
   j.f(",\"sf\":%u,\"cr\":%u,\"power\":%d,\"hash\":%u,\"scope\":", s.sf, s.cr, s.power, s.hashSize).str(s.scope);
   j.f(",\"brightness\":%u,\"off\":%u,\"light\":%d,\"wake\":%d,\"volume\":%u,\"clicks\":%d,\"link\":%d,\"ssid\":", s.brightness, s.screenOff, s.light, s.wake, s.volume, s.clicks, (int)s.link).str(s.ssid);
   // passwords are never shown here
-  j.f(",\"has_password\":%d,\"apps\":%d,\"gps\":%d,\"sleep\":%d,\"autoadd\":%d,\"log\":%d,\"presets\":[", s.password[0] != 0, s.apps, s.gps, s.sleep, s.autoAdd, s.log);
+  j.f(",\"has_password\":%d,\"apps\":%d,\"gps\":%d,\"sleep\":%d,\"autoadd\":%d,\"refresh\":%d,\"log\":%d,\"presets\":[", s.password[0] != 0, s.apps, s.gps, s.sleep, s.autoAdd, s.refresh, s.log);
   for (int i = 0; i < radio::PRESET_COUNT; i++) {
     const radio::Preset &p = radio::PRESETS[i];
     j.raw(i ? ",{\"name\":" : "{\"name\":").str(p.name).raw(",\"freq\":").num(p.freq, 3).raw(",\"bw\":").num(p.bw, 2).f(",\"sf\":%u,\"cr\":%u,\"hash\":%u}", p.sf, p.cr, p.hash);
@@ -423,6 +423,7 @@ const char *Api::change(const char *form) {
   number("gps", 0, 1, s.gps);
   number("sleep", 0, 1, s.sleep);
   number("autoadd", 0, 1, s.autoAdd);
+  number("refresh", 0, 1, s.refresh);
   number("log", 0, 1, s.log);
   static const float BW[] = { 7.8f, 10.4f, 15.6f, 20.8f, 31.25f, 41.7f, 62.5f, 125, 250, 500 };
   bool known = false;

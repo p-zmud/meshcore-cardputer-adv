@@ -116,6 +116,7 @@ static void testSettings() {
   p.setting(Set::WebKey); h.enter(); h.back(20); h.type("short"); h.enter(); CHECK(p.page() == Page::Edit); h.type("-but-ok"); h.enter(); SAME(f.set.webKey, "short-but-ok");
   h.esc(); h.esc(); strcpy(f.set.ssid, "Home"); p.openSettings(); p.setting(Set::Link); h.right(); CHECK(f.set.link == Link::WiFi);
   CHECK(!f.set.log); p.setting(Set::Log); h.right(); CHECK(f.set.log && p.toast()[0]); h.right(); CHECK(!f.set.log);
+  CHECK(!f.set.refresh); p.setting(Set::Refresh); h.right(); CHECK(f.set.refresh && p.toast()[0]); h.right(); CHECK(!f.set.refresh);
   CHECK(!f.set.apps); p.setting(Set::Apps); h.right(); CHECK(f.set.apps && p.toast()[0]); h.right(); CHECK(!f.set.apps);
   h.esc(); CHECK(p.page() == Page::Confirm && !w->did("restart")); h.esc(); CHECK(p.page() == Page::Chats && !w->did("restart"));
   p.openSettings(); h.esc(); CHECK(p.page() == Page::Chats); // asked once
@@ -374,6 +375,7 @@ static void testWeb() {
   { size_t n = f.chans.size(); // a key that does not fit is a mistake, not a wish for a new one
     for (const char *k : { "00+11+22+33+44+55+66+77+88+99+aa+bb+cc+dd+ee+ff", "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", "0011", "%4" }) CHECK(act(std::string("do=add&name=Club&secret=") + k) != "");
     CHECK(f.chans.size() == n); }
+  SAME(act("do=settings&refresh=1"), ""); CHECK(f.set.refresh && get(api, "/api/settings").find("\"refresh\":1") != std::string::npos); SAME(act("do=settings&name=Me"), ""); CHECK(f.set.refresh); CHECK(act("do=settings&refresh=2") != ""); act("do=settings&refresh=0&name=Cardputer"); CHECK(!f.set.refresh);
   SAME(act("do=settings&log=1"), ""); CHECK(f.set.log && get(api, "/api/settings").find("\"log\":1") != std::string::npos); act("do=settings&log=0");
   SAME(act("do=send&id=" + id + "&text=Za%C5%BC%C3%B3%C5%82%C4%87"), ""); CHECK(w->did("channel Zażółć"));
   CHECK(act("do=send&id=" + id + "&text=" + std::string(150, 'a')) != "" && act("do=send&id=" + id + "&text=%0A") != "" && act("do=send&id=" + id + "&text=+") != "" && act("do=send&id=" + id + "&text=%C5") != "");

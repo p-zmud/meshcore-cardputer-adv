@@ -292,7 +292,8 @@ void CardputerUITask::status(Status &s) {
   s.airtimeTx = the_mesh_cp.getTotalAirTime() / 1000;
   s.uptime = millis() / 1000;
   s.freeRam = ESP.getFreeHeap();
-  s.noise = radio_driver.getNoiseFloor();
+  if (int n = radio_driver.getNoiseFloor()) noise = n; // 0 while it is measured again
+  s.noise = noise;
   text::copy(s.version, sizeof s.version, PLUS_VERSION " (" FIRMWARE_VERSION ")");
 }
 
@@ -325,6 +326,7 @@ void CardputerUITask::settings(Settings &s) {
   s.gps = p.gps_enabled;
   s.sleep = the_mesh_cp.custom.power_save;
   s.autoAdd = !(p.manual_add_contacts & 1);
+  s.refresh = p.agc_reset_interval;
   s.log = u.log;
 }
 
@@ -334,7 +336,7 @@ void CardputerUITask::apply(const Settings &s, bool save) {
   text::copy(p.node_name, sizeof p.node_name, s.name);
   p.advert_loc_policy = s.sharePosition ? ADVERT_LOC_SHARE : ADVERT_LOC_NONE;
   p.tz_offset = s.tz;
-  const bool radio = p.freq != s.freq || p.bw != s.bw || p.sf != s.sf || p.cr != s.cr || p.tx_power_dbm != s.power;
+  const bool radio = p.freq != s.freq || p.bw != s.bw || p.sf != s.sf || p.cr != s.cr || p.tx_power_dbm != s.power || (p.agc_reset_interval != 0) != s.refresh;
   if (p.freq != s.freq || p.bw != s.bw || p.sf != s.sf || p.cr != s.cr) {
     p.freq = s.freq;
     p.bw = s.bw;
@@ -342,6 +344,7 @@ void CardputerUITask::apply(const Settings &s, bool save) {
     p.cr = s.cr;
     radio_driver.setParams(p.freq, p.bw, p.sf, p.cr);
   }
+  if ((p.agc_reset_interval != 0) != s.refresh) p.agc_reset_interval = s.refresh; // in units of 4 s, what MeshCore advises
   if (p.tx_power_dbm != s.power) radio_driver.setTxPower(p.tx_power_dbm = s.power);
   p.path_hash_mode = s.hashSize - 1;
   if (strcmp(p.default_scope_name, s.scope)) {

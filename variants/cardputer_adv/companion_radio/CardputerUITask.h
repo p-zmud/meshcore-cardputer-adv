@@ -85,6 +85,7 @@ private:
   bool wifiOn = false;
   uint32_t soundAt = 0, soundFor = 0;
   bool speakerOn = true;
+  int noise = 0;
   float batteryMv = 0;
   Link link = Link::Bluetooth;
   uint8_t pool[32] = { 0 };

@@ -60,13 +60,16 @@ public:
     esp_deep_sleep_start(); // CPU halts here and never returns!
   }
 
-  void enterLightSleep() {
+  /** secs: wakes up by itself after that time, 0: only for the radio and the keys. */
+  void enterLightSleep(uint32_t secs = 0) {
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
 
     // LoRa have active-high interrupt output, keyboard have active-low,
     // so we have to use both ext0 and ext1
     esp_sleep_enable_ext0_wakeup((gpio_num_t)P_LORA_DIO_1, 1); // LoRa
     esp_sleep_enable_ext1_wakeup((1L << PIN_KEYBOARD_INT), ESP_EXT1_WAKEUP_ANY_LOW);
+    if (secs) esp_sleep_enable_timer_wakeup(secs * 1000000ULL);
+    else esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
 
     Serial.flush();
 
