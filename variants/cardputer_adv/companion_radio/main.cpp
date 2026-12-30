@@ -66,7 +66,9 @@ void setup() {
   store.begin();
   the_mesh_cp.begin();
   NodePrefs *prefs = the_mesh_cp.getNodePrefs();
-  running = the_mesh_cp.ui.hotspot ? Link::Hotspot : prefs->wifi_enabled && prefs->wifi_ssid[0] ? Link::WiFi : Link::Bluetooth;
+  const bool findWifi = the_mesh_cp.ui.findWifi;
+  if (findWifi) { the_mesh_cp.ui.findWifi = false; the_mesh_cp.savePrefs(); } // once, the next start is a normal one
+  running = findWifi ? Link::WiFi : the_mesh_cp.ui.hotspot ? Link::Hotspot : prefs->wifi_enabled && prefs->wifi_ssid[0] ? Link::WiFi : Link::Bluetooth;
   ui_task.begin(running, entropy);
 
   if (running == Link::Bluetooth) {
@@ -85,6 +87,8 @@ void setup() {
     Settings s;
     uint8_t cookie[16];
     ui_task.settings(s);
+    if (findWifi) s.ssid[0] = 0; // first a network has to be chosen
+    ui_task.web = &web_task;
     ui_task.random(cookie, sizeof cookie);
     if (!web_task.begin(running, s, the_mesh_cp.self_id.pub_key, cookie)) ui_task.app.toast("The web page could not start", gfx::BAD, 6000);
     ui_task.address = web_task.address();
@@ -98,6 +102,7 @@ void setup() {
     }
   }
   the_mesh_cp.startInterface(interface_manager);
+  if (findWifi) ui_task.app.showNetworks();
 
   sensors.begin();
 #if ENV_INCLUDE_GPS == 1

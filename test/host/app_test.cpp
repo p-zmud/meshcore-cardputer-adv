@@ -84,7 +84,7 @@ static void testSettings() {
   // connection: Wi-Fi only with a network, and a question about the restart at the end
   p.openSettings(); p.setting(Set::Link); h.right(); CHECK(f.set.link == Link::Hotspot); h.left(); CHECK(f.set.link == Link::Bluetooth);
   p.setting(Set::WebKey); h.enter(); h.back(20); h.type("short"); h.enter(); CHECK(p.page() == Page::Edit); h.type("-but-ok"); h.enter(); SAME(f.set.webKey, "short-but-ok");
-  p.setting(Set::Ssid); h.enter(); h.type("Home"); h.enter(); p.setting(Set::Link); h.right(); CHECK(f.set.link == Link::WiFi);
+  h.esc(); h.esc(); strcpy(f.set.ssid, "Home"); p.openSettings(); p.setting(Set::Link); h.right(); CHECK(f.set.link == Link::WiFi);
   CHECK(!f.set.apps); p.setting(Set::Apps); h.right(); CHECK(f.set.apps && p.toast()[0]); h.right(); CHECK(!f.set.apps);
   h.esc(); CHECK(p.page() == Page::Confirm && !w->did("restart")); h.esc(); CHECK(p.page() == Page::Chats && !w->did("restart"));
   p.openSettings(); h.esc(); CHECK(p.page() == Page::Chats); // asked once
@@ -100,6 +100,32 @@ static void testWebPage() {
   p.menu("Open on phone or computer"); SAME(p.qr(), "WIFI:T:WPA;S:a\\;b\\\"c;P:x\\\\y\\:z\\,12;;"); h.esc();
   f.stat.link = Link::WiFi; p.menu("Open on phone or computer"); SAME(p.qr(), "http://192.168.4.1/"); h.esc();
   f.stat.address[0] = 0; p.menu("Open on phone or computer"); CHECK(p.page() != Page::Qr);
+  delete w;
+}
+
+static void testWifi() {
+  auto *w = new World; auto &h = w->h; auto &p = w->p; auto &f = w->f;
+  auto tick = [&] { f.t += 600; w->app.tick(); };
+  // Bluetooth and Wi-Fi do not fit into the memory together
+  CHECK(p.menu("Connect to Wi-Fi") && p.page() == Page::Confirm); h.esc(); CHECK(!w->did("restart for wifi"));
+  p.openSettings(); p.setting(Set::Ssid); h.enter(); CHECK(p.page() == Page::Confirm); h.enter(); CHECK(w->did("restart for wifi") && f.set.link == Link::Bluetooth); h.esc();
+  // after that start
+  f.stat.link = Link::WiFi; f.nets = { { "Home", -50, false }, { "Cafe", -66, true }, { "Far", -85, false } };
+  w->app.showNetworks(); w->app.tick(); CHECK(p.page() == Page::Wifi && w->did("search")); h.enter(); CHECK(p.page() == Page::Wifi);
+  f.searching = false; tick(); p.legendKey(); CHECK(p.page() == Page::Legend); h.esc(); CHECK(p.page() == Page::Wifi);
+  h.enter(); CHECK(p.page() == Page::Edit); h.type("short"); h.enter(); CHECK(p.page() == Page::Edit); h.type("-Wrong1"); h.enter(); CHECK(p.page() == Page::Wifi && w->did("join Home/short-Wrong1"));
+  tick(); CHECK(p.page() == Page::Wifi); f.wlan = Wifi::BadPassword; tick(); CHECK(p.page() == Page::Edit && p.toast()[0]); SAME(p.field(), "short-Wrong1"); SAME(f.set.ssid, ""); CHECK(f.set.link == Link::Bluetooth); // nothing saved yet
+  h.back(20); h.type("right-one"); h.enter(); f.wlan = Wifi::On; strcpy(f.stat.address, "192.168.1.57"); tick();
+  CHECK(p.page() == Page::Qr && f.set.link == Link::WiFi); SAME(p.qr(), "http://192.168.1.57/"); SAME(f.set.ssid, "Home"); SAME(f.set.password, "right-one"); h.esc(); CHECK(p.page() == Page::Chats);
+  // the one in use opens the page, an open one needs no password, giving up goes back to the saved one
+  p.menu("Connect to Wi-Fi"); f.searching = false; h.enter(); CHECK(p.page() == Page::Qr); h.esc();
+  p.menu("Connect to Wi-Fi"); f.searching = false; h.down(); h.enter(); CHECK(p.page() == Page::Wifi && w->did("join Cafe/"));
+  f.wlan = Wifi::NoAnswer; tick(); CHECK(p.page() == Page::Wifi && p.toast()[0]); SAME(f.set.ssid, "Home"); f.log.clear(); h.esc(); CHECK(p.page() == Page::Chats && w->did("join Home/right-one"));
+  // stopping, a hidden one, and nothing in reach
+  f.wlan = Wifi::Idle; p.menu("Connect to Wi-Fi"); f.searching = false; h.down(); h.enter(); f.log.clear(); h.esc(); CHECK(p.page() == Page::Wifi && w->did("search"));
+  f.searching = false; f.nets.clear(); f.log.clear(); h.enter(); CHECK(w->did("search")); f.searching = false; h.down(); h.enter(); h.type("Secret"); h.enter(); h.type("password"); h.enter(); CHECK(w->did("join Secret/password")); h.esc();
+  // no network at all: the way back
+  f.searching = false; f.wlan = Wifi::Idle; f.set.link = Link::Bluetooth; f.log.clear(); h.esc(); CHECK(p.page() == Page::Confirm && !w->did("restart")); h.enter(); CHECK(w->did("restart"));
   delete w;
 }
 
@@ -378,7 +404,7 @@ static void testEmoji() {
 }
 
 int main() {
-  testEmoji(); testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testRemove(); testLegend(); testSettings(); testWebPage(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
+  testEmoji(); testLetters(); testChat(); testArrivals(); testNodes(); testChannels(); testRemove(); testLegend(); testSettings(); testWebPage(); testWifi(); testMovingLists(); testChangedElsewhere(); testRead(); testKeysWithTwoMeanings(); testMonkey(); testWeb();
   printf("app and web: %d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

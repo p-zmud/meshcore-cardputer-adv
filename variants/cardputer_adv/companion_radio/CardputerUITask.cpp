@@ -1,5 +1,6 @@
 #include "CardputerUITask.h"
 
+#include "WebTask.h"
 #include "target.h"
 
 #include <algorithm>
@@ -355,6 +356,17 @@ void CardputerUITask::apply(const Settings &s, bool save) {
   if (save) the_mesh_cp.savePrefs();
   app.changed();
 }
+
+void CardputerUITask::restartForWifi() {
+  the_mesh_cp.ui.findWifi = true;
+  the_mesh_cp.savePrefs();
+  restart();
+}
+void CardputerUITask::findNetworks() { if (web) web->find(); }
+int CardputerUITask::networks() { return web ? web->networks() : 0; }
+bool CardputerUITask::network(int i, Network &n) { return web && web->network(i, n); }
+void CardputerUITask::joinNetwork(const char *name, const char *password) { if (web) web->join(name, password); }
+Wifi CardputerUITask::wifi() { return web ? web->wifi() : Wifi::Idle; }
 
 bool CardputerUITask::calibrateBattery(uint16_t mv) {
   float raw = board.getBattMilliVolts(), k = raw > 0 ? mv / raw : 0;

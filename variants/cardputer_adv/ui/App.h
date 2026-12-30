@@ -28,18 +28,19 @@ public:
   void messageArrived(bool channel, const uint8_t *key, const char *title, const char *text, bool mention);
   bool showsChat(bool channel, const uint8_t *key) const;
   void openChat(bool channel, const uint8_t *key);
+  void showNetworks();
 
   gfx::Canvas canvas;
 
 private:
   friend struct Probe; // test/host looks inside
-  enum class Page : uint8_t { Chats, Nodes, Heard, Live, Status, Chat, Message, Node, Qr, Menu, Settings, Pick, Edit, Confirm, Legend };
+  enum class Page : uint8_t { Chats, Nodes, Heard, Live, Status, Chat, Message, Node, Qr, Menu, Settings, Pick, Edit, Confirm, Legend, Wifi };
   static constexpr int TABS = 5;
   enum class Do : uint8_t {
     None, AdvertFlood, AdvertNear, Discover, AddChannel, ShowQr, WebPage, WebSwitch, OpenSettings, Restart, PowerOff,
     SortRecent, SortName, SortDistance, ShowAll, ShowPeople, ShowRepeaters, ShowRooms,
     NodeInfo, Mute, Unmute, ChannelQr, RemoveChannel, RemoveChat, ClearHistory, CancelSending,
-    Message, Ping, Join, ForgetRoute, Star, Unstar, RemoveContact, Reply, Resend, ToBox, Legend,
+    Message, Ping, Join, ForgetRoute, Star, Unstar, RemoveContact, Reply, Resend, ToBox, Legend, Wifi, WifiSwitch, WifiSearch, WifiHidden,
   };
   struct Item { const char *label; Do what; };
   struct ListPos {
@@ -51,7 +52,7 @@ private:
     HYou, Name, SharePos, Tz, Clock, HRadio, Preset, Freq, Bw, Sf, Cr, Power, Hash, Scope, HScreen, Bright, Off, Theme, Wake,
     HSound, Volume, Clicks, HLink, Link, Ssid, Password, WebKey, Apps, Pin, HDevice, Gps, Sleep, AutoAdd, Battery, COUNT
   };
-  enum class Ask : uint8_t { Setting, ChannelName, ChannelKey, RoomPassword };
+  enum class Ask : uint8_t { Setting, ChannelName, ChannelKey, RoomPassword, WifiName, WifiPassword };
 
   Backend &b;
   bool dirty = true;
@@ -159,6 +160,16 @@ private:
   char qrText[176], qrTitle[34], qrNote[80];
   void showQr(const char *title, const char *text, const char *note);
   void showWebPage();
+  // Wi-Fi networks
+  ListPos wifiPos;
+  char netName[33] = { 0 }, netPassword[64] = { 0 };
+  bool joining = false;
+  void openWifi();
+  void searchNetworks();
+  void askWifiPassword();
+  void join();
+  void watchJoining();
+  void leaveWifi();
   int legendTop = 0;
   void openLegend();
   void scrollLegend(int delta);
@@ -194,6 +205,7 @@ private:
   void drawEdit();
   void drawConfirm();
   void drawLegend();
+  void drawWifi();
   void drawActions();
   void emptyNote(const char *big, const char *small);
   void scrollbar(int count, int visible, int top, int y0, int h);

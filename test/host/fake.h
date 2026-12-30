@@ -39,6 +39,9 @@ struct Fake : Backend {
   Settings set{};
   Status stat{};
   Trace tr;
+  std::vector<Network> nets;
+  bool searching = false;
+  Wifi wlan = Wifi::Idle;
   uint16_t busyId = 0;
   int slots = 40;
 
@@ -118,6 +121,12 @@ struct Fake : Backend {
   void apply(const Settings &s, bool save) override { set = s; if (save) log.push_back("save"); }
   bool calibrateBattery(uint16_t mv) override { stat.millivolts = mv; return true; }
   void sound(Sound) override {}
+  void restartForWifi() override { log.push_back("restart for wifi"); }
+  void findNetworks() override { log.push_back("search"); searching = true; }
+  int networks() override { return searching ? -1 : (int)nets.size(); }
+  bool network(int i, Network &n) override { if (i < 0 || i >= (int)nets.size()) return false; n = nets[i]; return true; }
+  void joinNetwork(const char *n, const char *p) override { log.push_back(std::string("join ") + n + "/" + p); searching = false; wlan = Wifi::Joining; }
+  Wifi wifi() override { return wlan; }
   void restart() override { log.push_back("restart"); }
   void powerOff() override { log.push_back("power off"); }
 };

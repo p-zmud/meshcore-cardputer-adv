@@ -64,6 +64,11 @@ int main(int, char **v) {
   look.menu("Open on phone or computer"); shot("web_switch"); h.esc();
   f.stat.link = Link::Hotspot; strcpy(f.stat.address, "192.168.4.1"); look.menu("Open on phone or computer"); shot("web_hotspot"); h.esc();
   f.stat.link = Link::WiFi; strcpy(f.stat.address, "192.168.1.57"); look.menu("Open on phone or computer"); shot("web_wifi"); h.esc(); shot("status_wifi"); f.stat.link = Link::Bluetooth; f.stat.address[0] = 0;
+  look.menu("Connect to Wi-Fi"); shot("wifi_switch"); h.esc();
+  f.stat.link = Link::WiFi; look.menu("Connect to Wi-Fi"); shot("wifi_searching");
+  f.nets = { { "Harbour House", -48, false }, { "Marta's phone", -57, false }, { "Cafe Lighthouse Guests", -66, true }, { "Garden", -74, false }, { "Workshop upstairs", -79, false }, { "Boat 12", -86, false } };
+  f.searching = false; strcpy(f.set.ssid, "Garden"); app.changed(); h.down(); h.up(); shot("wifi_list"); look.legendKey(); shot("help_wifi"); h.esc(); h.up(); shot("wifi_list_end"); h.down(); h.enter(); h.type("sea-breeze-7"); shot("wifi_password");
+  h.enter(); shot("wifi_connecting"); f.wlan = Wifi::BadPassword; f.t += 600; app.tick(); shot("wifi_refused"); f.t += 5000; h.esc(); f.nets.clear(); app.changed(); shot("wifi_none"); h.esc(); h.esc(); f.set.ssid[0] = 0; f.wlan = Wifi::Idle; f.stat.link = Link::Bluetooth;
   app.toast("Marta: Are you still up there? It is getting dark", gfx::ACC); shot("toast"); f.t += 6000;
   look.menu("Power off"); shot("confirm"); h.esc();
   look.menu("Add a channel"); shot("add_channel"); h.esc();

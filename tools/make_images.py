@@ -15,7 +15,7 @@ SHEETS = {
 }
 # one picture each, for the guide
 SINGLE = ["help_nodes", "chats", "channel", "message_sent", "message_received", "direct_sending", "nodes_distance", "node", "node_ping_done", "heard", "help_heard", "live", "help_live", "status",
-          "menu_channel", "menu_direct", "menu_chats", "remove_channel", "add_channel", "country", "web_hotspot", "legend_0"]
+          "menu_channel", "menu_direct", "menu_chats", "remove_channel", "add_channel", "country", "web_hotspot", "wifi_list", "wifi_password", "web_wifi", "legend_0"]
 # the signs of the legend (SIGNS in Draw.cpp), by row; "" is a heading or needs no picture
 SIGNS = ["", "channel", "person", "room", "repeater", "sensor", "", "mute", "unread", "unread_named",
          "", "try", "sending", "delivered", "failed", "sent", "relayed", "names_you",

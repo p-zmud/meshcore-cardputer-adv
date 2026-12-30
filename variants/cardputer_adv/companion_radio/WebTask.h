@@ -13,6 +13,12 @@ public:
   /** random: 16 bytes nobody can guess. */
   bool begin(Link link, const Settings &s, const uint8_t *key, const uint8_t random[16]);
   void loop();
+  // Wi-Fi networks, see Backend
+  void find();
+  int networks() const { return searching ? -1 : found; }
+  bool network(int i, Network &n) const { if (i < 0 || i >= found) return false; n = nets[i]; return true; }
+  void join(const char *name, const char *password);
+  Wifi wifi() const { return state; }
   const char *address() const { return addr; }
   const char *hotspot() const { return ap; }
   const char *key() const { return webKey; }
@@ -25,6 +31,16 @@ private:
   char addr[24] = { 0 }, ap[33] = { 0 }, ssid[33], password[64], webKey[17];
   uint32_t retryAt = 0, checkAt = 0;
   bool mdns = false;
+  static constexpr int NETS = 24;
+  Network nets[NETS];
+  int found = 0, tries = 0;
+  bool searching = false, started = false;
+  Wifi state = Wifi::Idle;
+  uint32_t joinAt = 0, searchAt = 0;
+  volatile bool up = false;    // set by the task of the Wi-Fi events
+  volatile uint8_t reason = 0; // of the last failed attempt
+  void search();
+  void collect(int n);
   DNSServer dns;
   httpd_handle_t server = nullptr;
   web::Api *api = nullptr;

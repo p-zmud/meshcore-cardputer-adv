@@ -34,6 +34,14 @@ struct Advert {
 /** How phones and computers reach the device. Only one runs at a time, there is not enough memory for more. */
 enum class Link : uint8_t { Bluetooth, WiFi, Hotspot, COUNT };
 
+/** A Wi-Fi network in reach. */
+struct Network {
+  char name[33];
+  int8_t rssi;
+  bool open; // needs no password
+};
+enum class Wifi : uint8_t { Idle, Joining, On, BadPassword, NoAnswer };
+
 struct Settings {
   char name[32];
   bool sharePosition;
@@ -131,6 +139,15 @@ public:
   virtual void apply(const Settings &s, bool save) = 0;
   virtual bool calibrateBattery(uint16_t millivolts) = 0;
   virtual void sound(Sound s) = 0;
+
+  // Wi-Fi networks, only while Link::WiFi runs
+  virtual void restartForWifi() = 0; // comes back with Wi-Fi and the list of networks, once
+  virtual void findNetworks() = 0;
+  virtual int networks() = 0;        // strongest first, -1: still searching
+  virtual bool network(int i, Network &n) = 0;
+  virtual void joinNetwork(const char *name, const char *password) = 0; // now, without saving it
+  virtual Wifi wifi() = 0;
+
   virtual void restart() = 0;
   virtual void powerOff() = 0;
 };

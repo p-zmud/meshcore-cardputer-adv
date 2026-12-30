@@ -14,6 +14,7 @@ First version of the fork, based on MultiMote's 2026.10.1 with MeshCore 1.18.0.
 * `h` explains the signs on the screen, `Ctrl` + `H` where letters are text. In Nodes, Heard and Live it also tells what the screen is for
 * A bolt on the battery while a computer powers the Cardputer over USB
 * Settings on the device: country, radio, brightness, colours, screen time, volume
+* `Opt` → **Connect to Wi-Fi** shows the networks around you to choose from, and a wrong password is not saved
 * Own hotspot, and a web page with chats, stations, packets and settings
 * Apps over Wi-Fi (TCP port 5000) have to be switched on, they need no password
 * Polish letters on `Alt`, without a layout file

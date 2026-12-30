@@ -29,6 +29,7 @@ void App::draw() {
     case Page::Edit: drawEdit(); break;
     case Page::Confirm: drawConfirm(); break;
     case Page::Legend: drawLegend(); break;
+    case Page::Wifi: drawWifi(); break;
   }
   if (toastOn) drawToast();
 }
@@ -701,6 +702,27 @@ void App::drawConfirm() {
   put(canvas, S, W - 12, H - 10, "Esc: no", GOOD, 100, RIGHT);
 }
 
+void App::drawWifi() {
+  header("Wi-Fi networks");
+  if (joining) { emptyNote(netName, "Connecting, this can take 20 seconds. Esc: stop"); return; }
+  int n = b.networks();
+  if (n < 0) { emptyNote("Searching...", "Takes a few seconds"); return; }
+  moveIn(wifiPos, n + 2, 7, 0);
+  for (int i = 0; i < 7 && wifiPos.top + i < n + 2; i++) {
+    int k = wifiPos.top + i, y = TOP + i * 16 + 1;
+    if (k == wifiPos.sel) canvas.fillRect(0, y, W - 3, 16, (uint32_t)SEL);
+    Network net;
+    if (k >= n || !b.network(k, net)) { put(canvas, S, 28, y + 13, k == n ? "Search again" : "Hidden network", ACC, W - 40); continue; }
+    int strength = net.rssi >= -60 ? 4 : net.rssi >= -70 ? 3 : net.rssi >= -80 ? 2 : 1;
+    bars(canvas, 8, y + 3, strength, snrColor(strength));
+    bool known = !strcmp(net.name, s.ssid), on = known && b.wifi() == Wifi::On;
+    int w = on || known || net.open ? put(canvas, S, W - 8, y + 13, on ? "\xE2\x9C\x93" : known ? "saved" : "open", on ? GOOD : known ? DIM : WARN, 40, RIGHT) : 0;
+    put(canvas, S, 28, y + 13, net.name, TXT, W - (w ? 44 : 34) - w);
+  }
+  if (!n) put(canvas, S, 10, TOP + 3 * 16 + 14, "No 2.4 GHz network found", DIM, W - 20);
+  scrollbar(n + 2, 7, wifiPos.top, TOP, 7 * 16);
+}
+
 // ------------------------------------------------------------------ legend
 namespace {
 struct Sign {
@@ -776,6 +798,15 @@ constexpr Sign SIGNS[] = {
   { Sign::BATTERY, 80, GOOD, "", "Battery" },
   { Sign::BATTERY, 20, WARN, "", "Below 26%, red at 10%" },
   { Sign::BATTERY, 80, GOOD, "usb", "Powered by a computer" },
+  { Sign::HEAD, 0, ACC, "", "Wi-Fi networks" },
+  { Sign::NOTE, 0, DIM, "", "Choose one, type its password." },
+  { Sign::NOTE, 0, DIM, "", "A QR code then opens the web" },
+  { Sign::NOTE, 0, DIM, "", "page. The phone must be on" },
+  { Sign::NOTE, 0, DIM, "", "the same network." },
+  { Sign::NOTE, 0, DIM, "", "Only 2.4 GHz can be found." },
+  { Sign::TEXT, 0, GOOD, "\xE2\x9C\x93", "Connected to it now" },
+  { Sign::TEXT, 0, DIM, "saved", "Used the last time" },
+  { Sign::TEXT, 0, WARN, "open", "No password, no secrecy" },
   { Sign::HEAD, 0, ACC, "", "Keys" },
   { Sign::TEXT, 0, TXT, "Tab", "Next screen" },
   { Sign::TEXT, 0, TXT, "Enter", "Open, send" },
@@ -799,6 +830,7 @@ void App::openLegend() {
     case Page::Nodes: case Page::Node: part = "Nodes"; break;
     case Page::Heard: part = "Heard"; break;
     case Page::Live: part = "Live"; break;
+    case Page::Wifi: part = "Wi-Fi networks"; break;
     default: break;
   }
   legendTop = 0;

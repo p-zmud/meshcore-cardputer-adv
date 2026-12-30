@@ -77,7 +77,8 @@ bool App::tick() {
   uint32_t now = b.ms();
   if (toastOn && (int32_t)(now - toastUntil) >= 0) { toastOn = false; dirty = true; }
   if (unsaved && (int32_t)(now - saveAt) >= 0) saveSettings();
-  uint32_t every = page() == Page::Heard || page() == Page::Live || page() == Page::Status || page() == Page::Node ? 1000 : 10000;
+  if (joining) watchJoining();
+  uint32_t every = page() == Page::Wifi ? 500 : page() == Page::Heard || page() == Page::Live || page() == Page::Status || page() == Page::Node ? 1000 : 10000;
   if (now - lastDraw >= every) dirty = true;
   if (!dirty) return false;
   dirty = false;
@@ -212,6 +213,9 @@ void App::key(const KeyInput &k) {
     if (left) { setTab(tab - 1); return; }
     if (right) { setTab(tab + 1); return; }
     if (esc && filter.empty()) { if (tab) setTab(0); else chatsPos = ListPos(); return; }
+  } else if (esc && page() == Page::Wifi) {
+    leaveWifi();
+    return;
   } else if (esc && page() != Page::Chat) {
     pop();
     return;
@@ -317,6 +321,23 @@ void App::key(const KeyInput &k) {
       if (key == ARROW_UP || key == ARROW_DOWN) scrollLegend((key == ARROW_UP ? -1 : 1) * (k.mod.fn ? 7 : 1));
       else if (enter) pop();
       return;
+
+    case Page::Wifi: {
+      int n = b.networks();
+      if (joining || n < 0 || listKey(k, wifiPos, n + 2, 7) || !enter) return;
+      Network net;
+      if (wifiPos.sel == n) searchNetworks();
+      else if (wifiPos.sel > n) run(Do::WifiHidden);
+      else if (b.network(wifiPos.sel, net)) {
+        b.settings(s);
+        bool known = !strcmp(net.name, s.ssid);
+        if (known && b.wifi() == Wifi::On) { pop(); showWebPage(); return; }
+        text::copy(netName, sizeof netName, net.name);
+        text::copy(netPassword, sizeof netPassword, known && !net.open ? s.password : "");
+        if (net.open) join(); else askWifiPassword();
+      }
+      return;
+    }
 
     case Page::Menu:
       if (listKey(k, menuPos, itemCount, 7) || !enter || menuPos.sel >= itemCount) return;
@@ -505,6 +526,10 @@ void App::openMenu() {
       add("Show repeaters only", Do::ShowRepeaters);
       add("Show rooms only", Do::ShowRooms);
       break;
+    case Page::Wifi:
+      add("Search again", Do::WifiSearch);
+      add("Hidden network", Do::WifiHidden);
+      break;
     default: break;
   }
   add("Find repeaters nearby", Do::Discover);
@@ -513,6 +538,7 @@ void App::openMenu() {
   add("Add a channel", Do::AddChannel);
   add("Show my contact (QR)", Do::ShowQr);
   add("Open on phone or computer", Do::WebPage);
+  if (page() != Page::Wifi) add("Connect to Wi-Fi", Do::Wifi);
   add("Legend and keys", Do::Legend);
   add("Settings", Do::OpenSettings);
   add("Restart", Do::Restart);
@@ -572,6 +598,10 @@ void App::run(Do what) {
       b.apply(s, true);
       b.restart();
       return;
+    case Do::Wifi: openWifi(); return;
+    case Do::WifiSwitch: saveSettings(); b.restartForWifi(); return; // asked by openWifi
+    case Do::WifiSearch: searchNetworks(); return;
+    case Do::WifiHidden: joining = false; openEdit(Ask::WifiName, "Hidden network", "Its exact name, capital letters count", "", 32); return;
     case Do::OpenSettings: openSettings(); return;
     case Do::Restart: saveSettings(); b.restart(); return;
     case Do::PowerOff:
@@ -657,6 +687,64 @@ void App::showWebPage() {
   }
 }
 
+// ------------------------------------------------------------------ Wi-Fi networks
+void App::openWifi() {
+  Status st;
+  b.status(st);
+  if (st.link == Link::WiFi) { showNetworks(); return; }
+  confirm(st.link == Link::Hotspot ? "This switches the hotspot off. Restart and show the Wi-Fi networks?" : "This switches Bluetooth off. Restart and show the Wi-Fi networks?", Do::WifiSwitch);
+}
+
+void App::showNetworks() {
+  push(Page::Wifi);
+  searchNetworks();
+}
+
+void App::searchNetworks() {
+  joining = false;
+  wifiPos = ListPos();
+  b.settings(s); // which one is saved
+  b.findNetworks();
+}
+
+void App::askWifiPassword() { openEdit(Ask::WifiPassword, netName, "Wi-Fi password. Empty for an open network", netPassword, 63); }
+
+void App::join() {
+  joining = true;
+  b.joinNetwork(netName, netPassword);
+}
+
+/** A network is saved only once it works, so a typing mistake never leaves the device without a connection. */
+void App::watchJoining() {
+  Wifi w = b.wifi();
+  if (w == Wifi::Joining || w == Wifi::Idle) return;
+  joining = false;
+  dirty = true;
+  bool here = page() == Page::Wifi;
+  if (w == Wifi::On) {
+    b.settings(s);
+    text::copy(s.ssid, sizeof s.ssid, netName);
+    text::copy(s.password, sizeof s.password, netPassword);
+    s.link = Link::WiFi;
+    b.apply(s, true);
+    unsaved = restartNeeded = false;
+    if (here) { pop(); showWebPage(); } else toast("Connected to Wi-Fi", gfx::GOOD);
+  } else {
+    if (here && w == Wifi::BadPassword) askWifiPassword();
+    toast(w == Wifi::BadPassword ? "Refused. Check the password" : "No answer from this network", gfx::BAD, 4000);
+  }
+}
+
+void App::leaveWifi() {
+  if (joining) { searchNetworks(); return; }
+  pop();
+  toastOn = false; // it would cover the question
+  if (b.wifi() == Wifi::On) return;
+  b.settings(s);
+  if (s.link == Link::WiFi && s.ssid[0]) b.joinNetwork(s.ssid, s.password); // back to the one that is saved
+  else confirm(s.link == Link::Hotspot ? "No network chosen. Restart with the hotspot?" : "No network chosen. Restart with Bluetooth?", Do::Restart);
+}
+
 void App::showQr(const char *title, const char *t, const char *note) {
   text::copy(qrNote, sizeof qrNote, note);
   text::copy(qrTitle, sizeof qrTitle, title);
@@ -710,6 +798,21 @@ void App::editDone() {
     else toast("No free place for a channel", gfx::BAD);
     return;
   }
+  if (ask == Ask::WifiName) {
+    if (field.empty()) return;
+    text::copy(netName, sizeof netName, t);
+    netPassword[0] = 0;
+    pop();
+    askWifiPassword();
+    return;
+  }
+  if (ask == Ask::WifiPassword) {
+    if (!field.empty() && field.size() < 8) { toast("It has at least 8 characters", gfx::BAD); return; }
+    text::copy(netPassword, sizeof netPassword, t);
+    pop();
+    join();
+    return;
+  }
   if (ask == Ask::RoomPassword) {
     char pass[16];
     text::copy(pass, sizeof pass, t);
@@ -724,7 +827,6 @@ void App::editDone() {
     case Set::Name: ok = !field.empty(); if (ok) text::copy(s.name, sizeof s.name, t); break;
     case Set::Freq: ok = number(t, 860, 928, v); if (ok) s.freq = v; break;
     case Set::Scope: text::copy(s.scope, sizeof s.scope, t[0] == '#' ? t + 1 : t); break;
-    case Set::Ssid: text::copy(s.ssid, sizeof s.ssid, t); restartNeeded = true; break;
     case Set::Password: ok = field.empty() || field.size() >= 8; if (ok) { text::copy(s.password, sizeof s.password, t); restartNeeded = true; } break;
     case Set::WebKey: ok = field.size() >= 8; for (const char *p = t; *p; p++) ok &= *p > 32 && *p < 127; if (ok) { text::copy(s.webKey, sizeof s.webKey, t); restartNeeded = true; } break;
     case Set::Pin: ok = number(t, 0, 999999, v) && (v == 0 || field.size() == 6) && t[0] != '-'; if (ok) { s.pin = strtoul(t, nullptr, 10); restartNeeded = true; } break;
@@ -835,7 +937,7 @@ void App::settingStep(Set i, int d) {
       s.link = (Link)(((int)s.link + d + (int)Link::COUNT) % (int)Link::COUNT);
       if (s.link == Link::WiFi && !s.ssid[0]) {
         s.link = d > 0 ? Link::Hotspot : Link::Bluetooth;
-        toast("For Wi-Fi enter its network first", gfx::WARN);
+        toast("First choose one under Wi-Fi network", gfx::WARN);
       }
       restartNeeded = true;
       settingChanged();
@@ -860,7 +962,7 @@ void App::settingEnter(Set i) {
     case Set::Name: openEdit(Ask::Setting, "Your name", "Everybody on the mesh sees it", s.name, 31); break;
     case Set::Freq: snprintf(t, sizeof t, "%.3f", s.freq); openEdit(Ask::Setting, "Frequency in MHz", "Must be the same as in the network around you", t, 8); break;
     case Set::Scope: openEdit(Ask::Setting, "Region scope", "Only repeaters of this region pass your messages on. Empty: all", s.scope, 30); break;
-    case Set::Ssid: openEdit(Ask::Setting, "Wi-Fi network", "Its exact name", s.ssid, 32); break;
+    case Set::Ssid: openWifi(); break;
     case Set::Password: openEdit(Ask::Setting, "Wi-Fi password", "Empty for an open network, else at least 8 characters", s.password, 63); break;
     case Set::WebKey: openEdit(Ask::Setting, "Web and hotspot password", "8 to 16 letters, digits or signs, no spaces", s.webKey, 16); break;
     case Set::Pin: snprintf(t, sizeof t, "%06u", (unsigned)s.pin); openEdit(Ask::Setting, "Bluetooth PIN", "Six digits, or 0 for a new one at every start", s.pin ? t : "0", 6); break;

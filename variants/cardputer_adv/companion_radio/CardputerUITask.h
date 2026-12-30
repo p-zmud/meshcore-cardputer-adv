@@ -3,6 +3,8 @@
 #include "CardputerMesh.h"
 #include "ui/App.h"
 
+class WebTask;
+
 /** Joins the screens (App) and the web page with the mesh, the keyboard, the panel and the speaker. */
 class CardputerUITask : public Backend, public MeshEvents {
 public:
@@ -20,6 +22,8 @@ public:
   uint32_t pin = 0;
   volatile uint32_t webStack = 0; // what the web server never used of its stack
   const char *address = "", *hotspot = "", *webKey = ""; // kept up to date by the web part
+
+  WebTask *web = nullptr;
 
   // MeshEvents
   bool showing(bool channel, const uint8_t *key) override { return display_on && app.showsChat(channel, key); }
@@ -64,6 +68,12 @@ public:
   void apply(const Settings &s, bool save) override;
   bool calibrateBattery(uint16_t millivolts) override;
   void sound(Sound s) override;
+  void restartForWifi() override;
+  void findNetworks() override;
+  int networks() override;
+  bool network(int i, Network &n) override;
+  void joinNetwork(const char *name, const char *password) override;
+  Wifi wifi() override;
   void restart() override { if (!restartAt) restartAt = (millis() + 1200) | 1; }
   void powerOff() override;
 

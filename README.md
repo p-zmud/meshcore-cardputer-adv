@@ -225,7 +225,21 @@ For other alphabets put a layout file on the card: ready ones are in [keyboard_l
 
 ![The web page with a list of chats and an open channel](images/web.png)
 
-`Opt` → **Open on phone or computer**. The Cardputer restarts with its own hotspot, or with your Wi-Fi if you have entered a network in the settings, and shows a QR code to scan. Bluetooth is off in the meantime, because the memory is only enough for one of them.
+There are two ways to it. Bluetooth is off in the meantime, because the memory is only enough for one of them.
+
+**Over a Wi-Fi network**, at home or on the hotspot of your phone:
+
+1. `Opt` → **Connect to Wi-Fi**. The Cardputer restarts and shows the networks around you, the strongest first.
+2. Choose one with `Enter`, type its password and press `Enter` again. Capital letters count.
+3. Scan the QR code, or open the address next to it. The phone or computer must be on the same network. The page asks for the password shown there.
+
+<img src="images/guide/wifi_list.png" width="380" alt="Wi-Fi networks with their signal"> <img src="images/guide/wifi_password.png" width="380" alt="Typing the password of a network">
+
+The network is saved once the connection works, and used again after the next start. **Hidden network** at the end of the list lets you type a name. Only 2.4 GHz networks can be found, the device has no 5 GHz radio. Networks of hotels and cafes often keep their guests apart or ask for a login page; use the own hotspot there.
+
+**Without any network**: `Opt` → **Open on phone or computer** starts an own hotspot and shows a QR code to join it. If a network is saved, the same entry uses that one.
+
+To go back to Bluetooth: **Settings** → **Connection**.
 
 Chats, stations, signals, live packets and all settings are there. The page comes from the device itself and loads nothing from the internet.
 

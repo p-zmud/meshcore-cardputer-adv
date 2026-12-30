@@ -4,6 +4,7 @@
 
 #include <ESPmDNS.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <lwip/sockets.h>
 
 bool WebTask::begin(Link l, const Settings &s, const uint8_t *key, const uint8_t random[16]) {
@@ -22,8 +23,12 @@ bool WebTask::begin(Link l, const Settings &s, const uint8_t *key, const uint8_t
     WiFi.setHostname("meshcore");
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
-    WiFi.begin(ssid, password);
-    retryAt = millis() + 15000;
+    WiFi.onEvent([this](arduino_event_id_t e, arduino_event_info_t info) {
+      if (e == ARDUINO_EVENT_WIFI_STA_GOT_IP) up = true;
+      else if (e == ARDUINO_EVENT_WIFI_STA_LOST_IP) up = false;
+      else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) { up = false; reason = info.wifi_sta_disconnected.reason; }
+    });
+    if (ssid[0]) join(s.ssid, s.password);
   }
 
   api = new web::Api(b);
@@ -51,14 +56,84 @@ void WebTask::loop() {
   uint32_t t = millis();
   if (t - checkAt < 500) return;
   checkAt = t;
-  bool on = WiFi.status() == WL_CONNECTED;
+  if (searching) search();
+  bool on = up && WiFi.status() == WL_CONNECTED;
   if (!on) addr[0] = 0;
   else if (!addr[0]) {
     text::copy(addr, sizeof addr, WiFi.localIP().toString().c_str());
     if (!mdns && (mdns = MDNS.begin("meshcore"))) MDNS.addService("http", "tcp", 80);
   }
-  if (on) retryAt = t + 10000;
-  else if ((int32_t)(t - retryAt) >= 0) { WiFi.reconnect(); retryAt = t + 10000; }
+  if (on) { state = Wifi::On; retryAt = t + 10000; return; }
+  if (state == Wifi::On) state = Wifi::Idle;
+  if (state == Wifi::Joining) {
+    uint8_t r = reason;
+    if (r == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || r == WIFI_REASON_HANDSHAKE_TIMEOUT || r == WIFI_REASON_AUTH_FAIL) state = Wifi::BadPassword;
+    else if (t - joinAt > 20000) state = Wifi::NoAnswer;
+  }
+  if (!searching && ssid[0] && (int32_t)(t - retryAt) >= 0) { WiFi.reconnect(); retryAt = t + 10000; }
+}
+
+// ------------------------------------------------------------------ networks
+void WebTask::join(const char *name, const char *pass) {
+  text::copy(ssid, sizeof ssid, name);
+  text::copy(password, sizeof password, pass);
+  WiFi.disconnect();
+  up = false;
+  reason = 0;
+  addr[0] = 0;
+  searching = false;
+  state = Wifi::Joining;
+  WiFi.begin(ssid, password);
+  joinAt = millis();
+  retryAt = joinAt + 25000;
+}
+
+void WebTask::find() {
+  if (link != Link::WiFi) return;
+  if (!up) { WiFi.disconnect(); state = Wifi::Idle; } // an attempt that is still running would block the search
+  retryAt = millis() + 60000;                         // and leaves time to choose
+  searching = true;
+  started = false;
+  tries = 0;
+}
+
+/** Started without WiFi.scanNetworks(): that leaves some of the times unset and gives up after 6 seconds. */
+void WebTask::search() {
+  if (!started) {
+    WiFi.scanDelete(); // also forgets that an earlier search has finished
+    wifi_scan_config_t c = {};
+    c.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    c.scan_time.active.min = 100;
+    c.scan_time.active.max = 200;
+    c.scan_time.passive = 200;
+    if (esp_wifi_scan_start(&c, false) == ESP_OK) { started = true; searchAt = millis(); }
+    else if (++tries >= 10) { found = 0; searching = false; }
+    return;
+  }
+  int n = WiFi.scanComplete(); // negative until it is done
+  if (n < 0 && millis() - searchAt < 10000) return;
+  if (n < 0) found = 0; else collect(n);
+  WiFi.scanDelete();
+  searching = false;
+}
+
+/** Strongest first; several access points of one network count once. */
+void WebTask::collect(int n) {
+  found = 0;
+  for (int i = 0; i < n; i++) {
+    Network x;
+    text::copy(x.name, sizeof x.name, WiFi.SSID(i).c_str());
+    x.rssi = (int8_t)WiFi.RSSI(i);
+    x.open = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+    if (!x.name[0]) continue;
+    int at = 0;
+    while (at < found && strcmp(nets[at].name, x.name)) at++;
+    if (at < found) { if (nets[at].rssi >= x.rssi) continue; }
+    else if (found < NETS) found++;
+    else if (nets[--at].rssi >= x.rssi) continue;
+    while (at && nets[at - 1].rssi < x.rssi) { nets[at] = nets[at - 1]; at--; }
+    nets[at] = x;
+  }
 }
 
 // ------------------------------------------------------------------ requests, in the task of the server
