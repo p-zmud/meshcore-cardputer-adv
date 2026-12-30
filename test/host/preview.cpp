@@ -53,7 +53,8 @@ int main(int, char **v) {
   h.enter(); shot("node"); h.right(); h.right(); shot("node_actions"); h.left(); h.enter(); shot("node_3");
   h.esc(); h.tab(); shot("heard"); h.enter(); shot("node_heard"); look.press("Ping"); shot("node_ping");
   f.tr.state = 2; f.tr.hops = 1; f.tr.hashSize = 2; f.tr.hash[0] = 0x33; f.tr.hash[1] = 0xC6; f.tr.snr4[0] = 13; f.tr.snr4[1] = 22; f.tr.ms = 1240; shot("node_ping_done");
-  h.esc(); h.tab(); shot("live"); h.tab(); shot("status"); h.down(6); shot("status_end");
+  h.esc(); look.legendKey(); shot("help_heard"); h.esc();
+  h.tab(); shot("live"); look.legendKey(); shot("help_live"); h.esc(); h.tab(); shot("status"); h.down(6); shot("status_end");
   look.menu("Show my contact (QR)"); shot("qr"); h.esc();
   h.opt(); shot("menu"); h.esc();
   look.openSettings(); shot("settings");

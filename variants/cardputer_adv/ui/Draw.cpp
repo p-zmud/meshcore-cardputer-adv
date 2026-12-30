@@ -704,7 +704,7 @@ void App::drawConfirm() {
 // ------------------------------------------------------------------ legend
 namespace {
 struct Sign {
-  enum Kind : uint8_t { HEAD, ICON, TEXT, BARS, PILL, BATTERY, TAB, FRAME } kind;
+  enum Kind : uint8_t { HEAD, ICON, TEXT, BARS, PILL, BATTERY, TAB, FRAME, NOTE } kind;
   uint8_t arg; // icon, bars or percent
   Color color;
   const char *mark, *means;
@@ -734,6 +734,11 @@ constexpr Sign SIGNS[] = {
   { Sign::TEXT, 0, DIM, "2 hop", "Over two repeaters" },
   { Sign::TEXT, 0, TXT, "5m", "Last heard 5 minutes ago" },
   { Sign::HEAD, 0, ACC, "", "Heard" },
+  { Sign::NOTE, 0, DIM, "", "Stations your own radio picks" },
+  { Sign::NOTE, 0, DIM, "", "up, no repeater in between." },
+  { Sign::NOTE, 0, DIM, "", "0: none since switching on." },
+  { Sign::NOTE, 0, DIM, "", "Can take hours. To ask now:" },
+  { Sign::NOTE, 0, DIM, "", "Opt, Find repeaters nearby." },
   { Sign::BARS, 4, GOOD, "", "Signal, 4 bars is best" },
   { Sign::BARS, 3, DIM, "", "Grey: silent for 30 min" },
   { Sign::TEXT, 0, GOOD, "hears", "It hears you too" },
@@ -741,6 +746,11 @@ constexpr Sign SIGNS[] = {
   { Sign::TEXT, 0, DIM, "SNR", "Signal over noise" },
   { Sign::TEXT, 0, DIM, "12x", "Packets received from it" },
   { Sign::HEAD, 0, ACC, "", "Live" },
+  { Sign::NOTE, 0, DIM, "", "Every packet your radio gets," },
+  { Sign::NOTE, 0, DIM, "", "also ones not meant for you." },
+  { Sign::NOTE, 0, DIM, "", "Bars: packets per minute." },
+  { Sign::NOTE, 0, DIM, "", "Row: age, kind, station," },
+  { Sign::NOTE, 0, DIM, "", "hops, signal (SNR)." },
   { Sign::TEXT, 0, C3, "Adv.", "A station announces itself" },
   { Sign::TEXT, 0, ACC, "Chan.", "Message in a channel" },
   { Sign::TEXT, 0, GOOD, "Mess.", "Message to one person" },
@@ -797,6 +807,7 @@ void App::drawLegend() {
     const Sign &g = SIGNS[legendTop + i];
     int y = TOP + i * 16 + 1;
     if (g.kind == Sign::HEAD) { int w = put(canvas, S, 6, y + 13, g.means, g.color); canvas.fillRect(12 + w, y + 8, W - 20 - w, 1, (uint32_t)FAINT); continue; }
+    if (g.kind == Sign::NOTE) { put(canvas, S, 6, y + 13, g.means, TXT, W - 12); continue; }
     switch (g.kind) {
       case Sign::ICON: icon(canvas, (Icon)g.arg, 17, y + 3, g.color); break;
       case Sign::BARS: bars(canvas, 15, y + 3, g.arg, g.color); break;

@@ -11,7 +11,7 @@ First version of the fork, based on MultiMote's 2026.10.1 with MeshCore 1.18.0.
 * Contacts: sorting by distance, filters, stars, delete, route with names
 * Channels: add, join `#topics`, share by QR code, mute, remove
 * Remove any channel or chat from the list of chats, or next to "Clear this history"
-* `h` explains the signs on the screen, `Ctrl` + `H` where letters are text
+* `h` explains the signs on the screen, `Ctrl` + `H` where letters are text. In Heard and Live it also tells what the screen is for
 * A bolt on the battery while a computer powers the Cardputer over USB
 * Settings on the device: country, radio, brightness, colours, screen time, volume
 * Own hotspot, and a web page with chats, stations, packets and settings

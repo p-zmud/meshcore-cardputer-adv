@@ -160,6 +160,7 @@ struct Probe {
   const uint8_t *chat() const { return a.chatKey; }
   const uint8_t *node() const { return a.nodeKey; }
   int rows() const { return a.rowCount; }
+  void legendKey() { KeyInput i; i.key = Keyboard::KEY_H; i.text = i.plain = "h"; a.key(i); a.tick(); }
   int legend() const { return a.legendTop; }
   /** Opens the menu and stops at the entry. False when it is not there. */
   bool point(const char *label) {

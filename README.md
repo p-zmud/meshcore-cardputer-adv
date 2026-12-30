@@ -183,15 +183,19 @@ Everybody whose announcement has reached you. Type to search, `Opt` sorts by las
 
 ### Heard
 
-<img src="images/guide/heard.png" width="380" alt="Stations heard directly with signal bars">
+<img src="images/guide/heard.png" width="380" alt="Stations heard directly with signal bars"> <img src="images/guide/help_heard.png" width="380" alt="Explanation after pressing h in Heard">
 
-Only stations your own radio receives, without anybody in between. Use it to find a good place for the antenna. `Opt` → **Find repeaters nearby** asks who is there, those that answer are marked `hears you`.
+Stations your own radio receives, without a repeater in between. The number in the title is how many there are.
+
+**Heard 0** means nobody has been received since the Cardputer was switched on: the list starts empty every time. That is normal at first, stations announce themselves only now and then, often hours apart. To ask right away, press `Opt` → **Find repeaters nearby**, or `Enter` while the list is empty. Those that answer are marked `hears you`. Still nothing? Check the antenna and the **Country** in the settings, then try a window or a higher place.
 
 ### Live
 
-<img src="images/guide/live.png" width="380" alt="Packets as they arrive">
+<img src="images/guide/live.png" width="380" alt="Packets as they arrive"> <img src="images/guide/help_live.png" width="380" alt="Explanation after pressing h in Live">
 
-Every packet as it arrives: how long ago, its kind, the station it came from, hops and SNR. The bars on top are packets per minute.
+Everything your radio receives, as it arrives, also packets that are not meant for you. It shows whether there is any traffic around you and who carries it. Nothing needs to be done here.
+
+Each row is one packet: how long ago, its kind, the station you received it from, hops and SNR. The bars on top are packets per minute for the last half hour.
 
 | Kind | What it is |
 |---|---|
