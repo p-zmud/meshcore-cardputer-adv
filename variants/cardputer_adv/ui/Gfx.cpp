@@ -176,11 +176,18 @@ void bars(Canvas &c, int x, int y, int n, Color color) {
 }
 
 void battery(Canvas &c, int x, int y, int percent, bool usb) {
-  Color k = percent <= 10 ? BAD : percent <= 25 ? WARN : usb ? ACC : GOOD;
+  Color k = percent <= 10 ? BAD : percent <= 25 ? WARN : GOOD;
   c.drawRect(x, y, 20, 10, (uint32_t)DIM);
   c.fillRect(x + 20, y + 3, 2, 4, (uint32_t)DIM);
   int w = (percent < 0 ? 0 : percent > 100 ? 100 : percent) * 16 / 100;
   c.fillRect(x + 2, y + 2, w < 1 ? 1 : w, 6, (uint32_t)k);
+  if (!usb) return;
+  static const uint8_t BOLT[] = { 0x04, 0x0C, 0x18, 0x38, 0x7E, 0x1C, 0x18, 0x30, 0x20 }; // with a dark edge, to be seen on any level
+  auto at = [](int r, int k) { return r >= 0 && r < 9 && k >= 0 && k < 8 && BOLT[r] >> (7 - k) & 1; };
+  for (int r = -1; r < 10; r++) for (int k = -1; k < 9; k++) {
+    if (at(r, k)) c.drawPixel(x + 6 + k, y + 1 + r, (uint32_t)TXT);
+    else if (at(r - 1, k) || at(r + 1, k) || at(r, k - 1) || at(r, k + 1)) c.drawPixel(x + 6 + k, y + 1 + r, (uint32_t)BG);
+  }
 }
 
 static const uint16_t ICONS[][11] = {

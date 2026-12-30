@@ -40,7 +40,7 @@ void App::header(const char *title, const char *side) {
   cover(0, TOP - 1);
   canvas.fillRect(0, 0, W, TOP - 1, (uint32_t)BAR);
   int x = W - 25;
-  battery(canvas, x, 4, st.battery);
+  battery(canvas, x, 4, st.battery, st.usb);
   text::when(t, sizeof t, b.now(), b.now(), s.tz);
   if (t[0]) x -= 5 + put(canvas, S, x - 4, 13, t, TXT, 60, RIGHT);
   if (st.phone || st.link != Link::Bluetooth) { x -= 14; icon(canvas, st.link == Link::Bluetooth ? PHONE : WIFI, x, 3, st.phone ? GOOD : st.address[0] ? DIM : WARN); }
@@ -327,7 +327,7 @@ void App::drawStatus() {
   else if (st.gpsFix) snprintf(t, sizeof t, "%.5f, %.5f" DOT "%d sat", st.lat, st.lon, st.satellites);
   else snprintf(t, sizeof t, "searching" DOT "%d sat", st.satellites);
   para("GPS", t, st.gpsOn && !st.gpsFix ? WARN : TXT);
-  snprintf(t, sizeof t, "%d%%" DOT "%.2f V", st.battery, st.millivolts / 1000.0);
+  snprintf(t, sizeof t, "%d%%" DOT "%.2f V%s", st.battery, st.millivolts / 1000.0, st.usb ? DOT "USB" : "");
   para("Battery", t);
   text::age(u, sizeof u, st.uptime);
   snprintf(t, sizeof t, "%s" DOT "sent for %u s", u, (unsigned)st.airtimeTx);
@@ -760,6 +760,7 @@ constexpr Sign SIGNS[] = {
   { Sign::ICON, WIFI, WARN, "", "Wi-Fi not connected yet" },
   { Sign::BATTERY, 80, GOOD, "", "Battery" },
   { Sign::BATTERY, 20, WARN, "", "Below 26%, red at 10%" },
+  { Sign::BATTERY, 80, GOOD, "usb", "Powered by a computer" },
   { Sign::HEAD, 0, ACC, "", "Keys" },
   { Sign::TEXT, 0, TXT, "Tab", "Next screen" },
   { Sign::TEXT, 0, TXT, "Enter", "Open, send" },
@@ -799,7 +800,7 @@ void App::drawLegend() {
     switch (g.kind) {
       case Sign::ICON: icon(canvas, (Icon)g.arg, 17, y + 3, g.color); break;
       case Sign::BARS: bars(canvas, 15, y + 3, g.arg, g.color); break;
-      case Sign::BATTERY: battery(canvas, 12, y + 3, g.arg); break;
+      case Sign::BATTERY: battery(canvas, 12, y + 3, g.arg, *g.mark); break;
       case Sign::PILL: pill(canvas, 14, y + 1, 16, 14, g.color); put(canvas, S, 22, y + 13, g.mark, BG, 16, CENTER); break;
       case Sign::TAB: if (g.arg) canvas.fillRect(20, y + 7, 4, 4, (uint32_t)g.color); else canvas.fillRect(19, y + 6, 6, 6, (uint32_t)g.color); break;
       case Sign::FRAME: canvas.fillRoundRect(10, y + 2, 24, 12, 4, (uint32_t)THEIRS); canvas.drawRoundRect(10, y + 2, 24, 12, 4, (uint32_t)g.color); break;

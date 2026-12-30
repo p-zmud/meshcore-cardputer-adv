@@ -59,6 +59,7 @@ struct Settings {
 struct Status {
   uint8_t key[32];
   int battery;
+  bool usb; // on the cable of a computer. The board cannot tell when a plain charger is plugged in
   uint16_t millivolts;
   bool gpsOn, gpsFix;
   int satellites;

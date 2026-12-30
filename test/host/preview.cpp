@@ -33,6 +33,7 @@ int main(int, char **v) {
   const uint8_t *marta = f.list[2].key;
 
   shot("chats");
+  f.stat.usb = true; shot("chats_usb"); f.stat.battery = 15; shot("chats_usb_low"); f.stat.battery = 82; f.stat.usb = false;
   h.down(2); shot("chats_moved"); h.up(2);
   h.enter(); shot("channel");
   h.type("On my way, "); shot("channel_typing");

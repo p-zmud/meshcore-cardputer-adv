@@ -135,8 +135,8 @@ void CardputerUITask::console() {
     line[n] = 0;
     n = 0;
     if (line[0] == 'i') {
-      Serial.printf("[INFO] %s up=%lu heap=%u min=%u block=%u stack=%u web=%u rx=%lu err=%lu link=%d reset=%d screen=%d push=%lu\n", FIRMWARE_VERSION, millis() / 1000, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap(),
-                    (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned)webStack, (unsigned long)radio_driver.getPacketsRecv(), (unsigned long)radio_driver.getPacketsRecvErrors(), (int)link, (int)esp_reset_reason(), display_on, (unsigned long)display.pushTime);
+      Serial.printf("[INFO] %s up=%lu heap=%u min=%u block=%u stack=%u web=%u rx=%lu err=%lu link=%d reset=%d screen=%d push=%lu mv=%d usb=%d\n", FIRMWARE_VERSION, millis() / 1000, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap(),
+                    (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned)webStack, (unsigned long)radio_driver.getPacketsRecv(), (unsigned long)radio_driver.getPacketsRecvErrors(), (int)link, (int)esp_reset_reason(), display_on, (unsigned long)display.pushTime, (int)batteryMv, HWCDC::isPlugged());
     } else if (line[0] == 's') {
       wake();
       app.changed();
@@ -254,6 +254,7 @@ void CardputerUITask::status(Status &s) {
   for (int i = 1; i < 8; i++) {
     if (s.millivolts >= V[i - 1][0] && s.millivolts < V[i][0]) s.battery = V[i - 1][1] + (s.millivolts - V[i - 1][0]) * (V[i][1] - V[i - 1][1]) / (V[i][0] - V[i - 1][0]);
   }
+  s.usb = HWCDC::isPlugged();
   LocationProvider *gps = sensors.getLocationProvider();
   s.gpsOn = !strcmp(sensors.getSettingValue(0), "1");
   s.gpsFix = s.gpsOn && gps->isValid();

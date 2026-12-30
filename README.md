@@ -124,6 +124,7 @@ Only messages to one person or room are confirmed. In a channel `↑` with a num
 | <img src="images/legend/wifi_app.png" alt="wifi app"> | An app is connected over it |
 | <img src="images/legend/wifi_waiting.png" alt="wifi waiting"> | Not connected to Wi-Fi yet |
 | <img src="images/legend/battery.png" alt="battery"> <img src="images/legend/battery_low.png" alt="battery low"> | Battery. Orange from 25%, red from 10% |
+| <img src="images/legend/battery_usb.png" alt="battery usb"> | On the USB cable of a computer. A plain charger charges as well but shows no bolt: the board has no way to tell the program about it |
 
 ### Chats
 

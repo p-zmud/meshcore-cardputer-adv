@@ -22,7 +22,7 @@ SIGNS = ["", "channel", "person", "room", "repeater", "sensor", "", "mute", "unr
          "", "star", "", "", "",
          "", "bars", "bars_old", "", "", "", "",
          "", "", "", "", "", "", "",
-         "", "tab", "tab_unread", "gps", "gps_searching", "", "moon", "phone", "wifi", "wifi_app", "wifi_waiting", "battery", "battery_low"]
+         "", "tab", "tab_unread", "gps", "gps_searching", "", "moon", "phone", "wifi", "wifi_app", "wifi_waiting", "battery", "battery_low", "battery_usb"]
 SCALE, GAP, EDGE = 2, 20, 10
 
 
