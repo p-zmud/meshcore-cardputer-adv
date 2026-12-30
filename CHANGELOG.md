@@ -17,7 +17,11 @@ First version of the fork, based on MultiMote's 2026.10.1 with MeshCore 1.18.0.
 * `Opt` → **Connect to Wi-Fi** shows the networks around you to choose from, and a wrong password is not saved
 * No made-up "heard just now" after switching on: until the clock is set, times are shown as `-`, and wrong ones are repaired
 * A correct clock survives a restart
+* The web page no longer uses up the memory, which could cut the Cardputer off from the Wi-Fi until it was switched off. If it happens anyway, the Wi-Fi comes back by itself
+* The web page loads the long list of stations only when it is needed
+* Up to 64 messages wait for a phone instead of 128. All of them are on the card anyway
 * A new web password works at once, without a restart
+* Radio log on the card, off at first: every packet with its signal, noise, battery and position, as a CSV file per day that the web page can download
 * Own hotspot, and a web page with chats, stations, packets and settings
 * Apps over Wi-Fi (TCP port 5000) have to be switched on, they need no password
 * Polish letters on `Alt`, without a layout file

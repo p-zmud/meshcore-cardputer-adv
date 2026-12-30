@@ -4,6 +4,7 @@
 #include "core/heard.h"
 #include "core/netclock.h"
 #include "core/outbox.h"
+#include "core/radiolog.h"
 #include "ui/Backend.h"
 
 #include <MyMesh.h>
@@ -22,7 +23,7 @@ public:
 class CardputerMesh : public MyMesh, private OutboxHost {
 public:
   CardputerMesh(mesh::Radio &radio, mesh::RNG &rng, mesh::RTCClock &rtc, SimpleMeshTables &tables, CardputerDataStore &store, MeshEvents &ui)
-      : MyMesh(radio, rng, rtc, tables, store), chats(store, HISTORY_DIR_CHANNEL, HISTORY_DIR_DIRECT), _ui(ui), _store(store), _outbox(*this) {
+      : MyMesh(radio, rng, rtc, tables, store), chats(store, HISTORY_DIR_CHANNEL, HISTORY_DIR_DIRECT), log(store), _ui(ui), _store(store), _outbox(*this) {
 #ifdef ENABLE_WIFI_INTERFACE
     getNodePrefs()->wifi_enabled = 0; // Keep Bluetooth as the default for this variant.
 #endif
@@ -31,6 +32,7 @@ public:
   radio::HeardTable heard;
   radio::Feed feed;
   chat::Store chats;
+  RadioLog log;
   Trace trace;
   CustomNodePrefs custom{ .power_save = 0, .battery_correction = 1.0f };
   UiPrefs ui;
@@ -38,6 +40,9 @@ public:
   void begin();
   void loop();
   void savePrefs();
+  void setLog(bool on);
+  void logRadio(); // its settings, at the start and after a change
+  chat::Files &files() { return _store; }
   /** Nothing is being sent, received or waited for. */
   bool idle() const;
   void flush(); // before a restart
@@ -68,6 +73,8 @@ public:
 
 protected:
   void logRxRaw(float snr, float rssi, const uint8_t raw[], int len) override;
+  void logTx(mesh::Packet *pkt, int len) override;
+  void logTxFail(mesh::Packet *pkt, int len) override;
   mesh::DispatcherAction onRecvPacket(mesh::Packet *pkt) override;
   void onMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sent, const char *text) override;
   void onSignedMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sent, const uint8_t *author, const char *text) override;
@@ -116,6 +123,7 @@ private:
   uint32_t _lastClock = 0;
   bool _clockWasKnown = false;
 
+  uint32_t _damaged = 0;
   uint32_t _lastRx = 0, _discoverTag = 0, _traceTag = 0, _traceAt = 0, _loginUntil = 0;
   uint8_t _loginKey[32];
 };

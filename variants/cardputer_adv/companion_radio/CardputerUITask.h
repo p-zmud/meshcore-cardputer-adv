@@ -47,6 +47,7 @@ public:
   radio::Feed &feed() override { return the_mesh_cp.feed; }
   chat::Store &chats() override { return the_mesh_cp.chats; }
   const Trace &trace() override { return the_mesh_cp.trace; }
+  chat::Files &logs() override;
   void status(Status &s) override;
   void settings(Settings &s) override;
   bool sendDirect(const uint8_t *key, const char *text) override { return the_mesh_cp.sendDirect(key, text); }
@@ -79,7 +80,8 @@ public:
 
 private:
   bool display_on = true, dimmed = false;
-  uint32_t lastTouch = 0, restartAt = 0, batteryAt = 0, refreshAt = 0;
+  uint32_t lastTouch = 0, restartAt = 0, batteryAt = 0, refreshAt = 0, logAt = 0;
+  bool wifiOn = false;
   uint32_t soundAt = 0, soundFor = 0;
   float batteryMv = 0;
   Link link = Link::Bluetooth;

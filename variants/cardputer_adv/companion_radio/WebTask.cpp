@@ -3,9 +3,36 @@
 #include "web/page.h"
 
 #include <ESPmDNS.h>
+#include <algorithm>
+#include <esp_heap_caps.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <lwip/sockets.h>
+
+/** Arduino lets the Wi-Fi take up to 64 buffers of 1.6 KB, more than this device has. When they had used up the memory,
+ *  nothing could be sent any more, so it was never freed again. With few buffers the others wait or are sent again. */
+extern "C" esp_err_t __real_esp_wifi_init(const wifi_init_config_t *c);
+extern "C" esp_err_t __wrap_esp_wifi_init(const wifi_init_config_t *c) {
+  wifi_init_config_t few = *c;
+  few.tx_buf_type = 0; // set aside at the start: sending works even when everything else is full
+  few.static_tx_buf_num = 6;
+  few.dynamic_tx_buf_num = 0;
+  few.dynamic_rx_buf_num = 12;
+  few.rx_ba_win = 6;
+  return __real_esp_wifi_init(&few);
+}
+
+namespace {
+size_t room() { return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+/** Before the next piece is sent: waits until the ones before are on their way. */
+bool waitForRoom() {
+  for (int i = 0; i < 300; i++) {
+    if (room() > 6000) return true;
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  return false;
+}
+} // namespace
 
 bool WebTask::begin(Link l, const Settings &s, const uint8_t *key, const uint8_t random[16]) {
   link = l;
@@ -35,7 +62,8 @@ bool WebTask::begin(Link l, const Settings &s, const uint8_t *key, const uint8_t
   guard.begin(random);
   httpd_config_t c = HTTPD_DEFAULT_CONFIG();
   c.stack_size = 10240; // signing and the SD card need some
-  c.max_open_sockets = 5;
+  c.max_open_sockets = 3; // every one of them can hold several KB
+  c.backlog_conn = 1;     // a request that waits keeps a buffer the Wi-Fi needs for receiving
   c.lru_purge_enable = true;
   c.uri_match_fn = httpd_uri_match_wildcard;
   if (httpd_start(&server, &c) != ESP_OK) return false;
@@ -49,6 +77,8 @@ bool WebTask::begin(Link l, const Settings &s, const uint8_t *key, const uint8_t
   }
   return true;
 }
+
+int WebTask::signal() const { return WiFi.RSSI(); }
 
 void WebTask::loop() {
   if (link == Link::Bluetooth) return;
@@ -64,6 +94,15 @@ void WebTask::loop() {
   uint32_t t = millis();
   if (t - checkAt < 500) return;
   checkAt = t;
+  if (room() > 3000) roomAt = t;
+  else if (t - roomAt > 8000 && ssid[0] && !searching) { // stuck: this drops all connections and what they hold
+    roomAt = t;
+    WiFi.mode(WIFI_OFF);
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(ssid, password);
+    retryAt = t + 10000;
+    return;
+  }
   if (searching) search();
   bool on = up && WiFi.status() == WL_CONNECTED;
   if (!on) addr[0] = 0;
@@ -164,7 +203,7 @@ struct Chunks : web::Sink {
   Chunks(httpd_req_t *req, SemaphoreHandle_t &lock) : r(req), l(lock) {}
   bool send(const char *d, size_t n) override {
     xSemaphoreGive(l);
-    bool ok = httpd_resp_send_chunk(r, d, n) == ESP_OK;
+    bool ok = waitForRoom() && httpd_resp_send_chunk(r, d, n) == ESP_OK;
     xSemaphoreTake(l, portMAX_DELAY);
     return ok;
   }
@@ -233,7 +272,10 @@ esp_err_t WebTask::answer(httpd_req_t *r) {
     httpd_resp_set_hdr(r, "Content-Encoding", "gzip");
     httpd_resp_set_hdr(r, "Content-Security-Policy", web::POLICY);
     httpd_resp_set_hdr(r, "Referrer-Policy", "no-referrer");
-    return httpd_resp_send(r, (const char *)web::PAGE, web::PAGE_SIZE);
+    for (size_t at = 0; at < web::PAGE_SIZE; at += 1400) {
+      if (!waitForRoom() || httpd_resp_send_chunk(r, (const char *)web::PAGE + at, std::min<size_t>(1400, web::PAGE_SIZE - at)) != ESP_OK) return ESP_FAIL;
+    }
+    return httpd_resp_send_chunk(r, nullptr, 0);
   }
   if (strncmp(path, "/api/", 5)) return refuse(r, "404 Not Found", "Nothing here");
 
@@ -270,7 +312,7 @@ esp_err_t WebTask::answer(httpd_req_t *r) {
     memset(body, 0, sizeof body); // it may have held a password
     return wrong ? refuse(r, "400 Bad Request", wrong) : httpd_resp_sendstr(r, "ok");
   }
-  httpd_resp_set_type(r, "application/json");
+  httpd_resp_set_type(r, !strcmp(path, "/api/log") && query[0] ? "text/csv" : "application/json");
   bool known;
   {
     Locked l(lock);

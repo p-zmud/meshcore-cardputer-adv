@@ -2,6 +2,7 @@
 
 #include "core/geo.h"
 #include "core/presets.h"
+#include "core/radiolog.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -133,6 +134,7 @@ bool Api::get(const char *path, const char *query, Sink &out) {
   else if (!strcmp(path, "/api/contacts")) contacts(j);
   else if (!strcmp(path, "/api/heard")) heard(j);
   else if (!strcmp(path, "/api/settings")) settings(j);
+  else if (!strcmp(path, "/api/log")) return log(query, j, out);
   else return false;
   return true;
 }
@@ -145,7 +147,7 @@ void Api::state(Json &j) {
   j.f(",\"battery\":%d,\"mv\":%u,\"gps\":%d,\"fix\":%d,\"sats\":%d,\"lat\":", st.battery, st.millivolts, st.gpsOn, st.gpsFix, st.satellites).num(st.lat, 6).raw(",\"lon\":").num(st.lon, 6);
   j.f(",\"link\":%d,\"app\":%d,\"address\":", (int)st.link, st.phone).str(st.address);
   j.raw(",\"radio\":{\"preset\":").str(p < 0 ? "" : radio::PRESETS[p].name).raw(",\"freq\":").num(s.freq, 3).raw(",\"bw\":").num(s.bw, 2).f(",\"sf\":%u,\"cr\":%u,\"power\":%d,\"noise\":%d}", s.sf, s.cr, s.power, st.noise);
-  j.f(",\"rx\":%u,\"tx\":%u,\"bad\":%u,\"air\":%u,\"up\":%u,\"ram\":%u,\"rev\":%u", (unsigned)st.received, (unsigned)st.sent, (unsigned)st.errors, (unsigned)st.airtimeTx, (unsigned)st.uptime, (unsigned)st.freeRam, (unsigned)b.chats().rev());
+  j.f(",\"rx\":%u,\"tx\":%u,\"bad\":%u,\"air\":%u,\"up\":%u,\"ram\":%u,\"rev\":%u,\"nodes\":%d", (unsigned)st.received, (unsigned)st.sent, (unsigned)st.errors, (unsigned)st.airtimeTx, (unsigned)st.uptime, (unsigned)st.freeRam, (unsigned)b.chats().rev(), b.contacts());
 
   const Trace &t = b.trace();
   j.f(",\"trace\":{\"state\":%u,\"key\":", t.state).hex(t.key, 32).f(",\"ms\":%u,\"hops\":[", (unsigned)t.ms);
@@ -273,12 +275,39 @@ void Api::settings(Json &j) {
   j.f(",\"sf\":%u,\"cr\":%u,\"power\":%d,\"hash\":%u,\"scope\":", s.sf, s.cr, s.power, s.hashSize).str(s.scope);
   j.f(",\"brightness\":%u,\"off\":%u,\"light\":%d,\"wake\":%d,\"volume\":%u,\"clicks\":%d,\"link\":%d,\"ssid\":", s.brightness, s.screenOff, s.light, s.wake, s.volume, s.clicks, (int)s.link).str(s.ssid);
   // passwords are never shown here
-  j.f(",\"has_password\":%d,\"apps\":%d,\"gps\":%d,\"sleep\":%d,\"autoadd\":%d,\"presets\":[", s.password[0] != 0, s.apps, s.gps, s.sleep, s.autoAdd);
+  j.f(",\"has_password\":%d,\"apps\":%d,\"gps\":%d,\"sleep\":%d,\"autoadd\":%d,\"log\":%d,\"presets\":[", s.password[0] != 0, s.apps, s.gps, s.sleep, s.autoAdd, s.log);
   for (int i = 0; i < radio::PRESET_COUNT; i++) {
     const radio::Preset &p = radio::PRESETS[i];
     j.raw(i ? ",{\"name\":" : "{\"name\":").str(p.name).raw(",\"freq\":").num(p.freq, 3).raw(",\"bw\":").num(p.bw, 2).f(",\"sf\":%u,\"cr\":%u,\"hash\":%u}", p.sf, p.cr, p.hash);
   }
   j.raw("]}");
+}
+
+/** The names of the files, or with day=... one of them as it is on the card. */
+bool Api::log(const char *query, Json &j, Sink &out) {
+  chat::Files &files = b.logs();
+  char day[24], path[80];
+  if (!query[0]) {
+    struct Names { Json &j; bool any; } names{ j, false };
+    j.raw("{\"files\":[");
+    files.list(RadioLog::FOLDER, [](void *arg, const char *name) {
+      auto &n = *(Names *)arg;
+      if (const char *slash = strrchr(name, '/')) name = slash + 1;
+      if (!RadioLog::isName(name)) return;
+      if (n.any) n.j.raw(",");
+      n.j.str(name);
+      n.any = true;
+    }, &names);
+    j.raw("]}");
+    return true;
+  }
+  if (!param(query, "day", day, sizeof day) || !RadioLog::isName(day)) return false;
+  snprintf(path, sizeof path, "%s/%s", RadioLog::FOLDER, day);
+  if (files.size(path) < 0) return false;
+  char piece[512];
+  int n;
+  for (uint32_t at = 0; (n = files.read(path, at, piece, sizeof piece)) > 0; at += n) if (!out.send(piece, n)) break; // the radio works in between
+  return true;
 }
 
 // ------------------------------------------------------------------ actions
@@ -391,6 +420,7 @@ const char *Api::change(const char *form) {
   number("gps", 0, 1, s.gps);
   number("sleep", 0, 1, s.sleep);
   number("autoadd", 0, 1, s.autoAdd);
+  number("log", 0, 1, s.log);
   static const float BW[] = { 7.8f, 10.4f, 15.6f, 20.8f, 31.25f, 41.7f, 62.5f, 125, 250, 500 };
   bool known = false;
   for (float x : BW) if (fabsf(x - s.bw) < 0.05f) { s.bw = x; known = true; }

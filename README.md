@@ -215,6 +215,23 @@ Each row is one packet: how long ago, its kind, the station you received it from
 
 **Settings** are in every menu. `←` `→` change a value, `Enter` lets you type or choose it.
 
+### Radio log
+
+To compare places, antennas or settings, switch on **Settings** → **Radio log on the card**. It is off at first. Every day gets a CSV file in `/meshcore_custom/log`, which a spreadsheet opens. The web page lists the files under **Settings** and downloads them.
+
+| Event | What it tells |
+| --- | --- |
+| `start` | The log was switched on, the device started or the radio was set differently, with the radio settings and the number of the reset reason |
+| `rx` | A packet arrived: type, signal, hops, size and the station that sent it to you, as the first bytes of its key |
+| `bad` | A packet arrived damaged, with the number of them since the start |
+| `tx`, `tx-failed` | A packet was sent, or the radio could not send it |
+| `repeated` | A station passed your message on |
+| `hears` | A station answered **Find repeaters nearby**, `snr` is how well it hears you |
+| `status` | Once a minute: background noise, battery, position from GPS, packets since the start, free memory, signal of the Wi-Fi (0: not connected) |
+| `wifi` | The Wi-Fi was lost, with the reason number of the ESP32, or is back |
+
+Times are in UTC, `up` counts seconds since the start. Until the clock is set, the lines go to `no-clock.csv`. New lines are written once a minute, so switch off with **Power off** or lose the last one. The log never has the text of messages, but it shows **where you were and when**. To delete it, delete the folder on the card.
+
 ### Letters and emoji
 
 The screen has the letters of Western Europe and 600 emoji in colour, with 35 flags among them. Other letters with accents are drawn without them (ż as z), other alphabets as a small box, and rare emoji are left out. Messages are sent, stored and shown on the web page as they are.
@@ -301,6 +318,7 @@ out/web_server 8080           # the web page with made-up data, password k7mw-2x
 /meshcore_custom/ui.txt                   brightness, volume, muted channels, page password
 /meshcore_custom/history/                 one text file per chat
 /meshcore_custom/keyboard_alt.txt         second keyboard layout
+/meshcore_custom/log/                     radio log, one CSV file per day
 ```
 
 ## Thanks and licences

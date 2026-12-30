@@ -85,6 +85,7 @@ static void testSettings() {
   p.openSettings(); p.setting(Set::Link); h.right(); CHECK(f.set.link == Link::Hotspot); h.left(); CHECK(f.set.link == Link::Bluetooth);
   p.setting(Set::WebKey); h.enter(); h.back(20); h.type("short"); h.enter(); CHECK(p.page() == Page::Edit); h.type("-but-ok"); h.enter(); SAME(f.set.webKey, "short-but-ok");
   h.esc(); h.esc(); strcpy(f.set.ssid, "Home"); p.openSettings(); p.setting(Set::Link); h.right(); CHECK(f.set.link == Link::WiFi);
+  CHECK(!f.set.log); p.setting(Set::Log); h.right(); CHECK(f.set.log && p.toast()[0]); h.right(); CHECK(!f.set.log);
   CHECK(!f.set.apps); p.setting(Set::Apps); h.right(); CHECK(f.set.apps && p.toast()[0]); h.right(); CHECK(!f.set.apps);
   h.esc(); CHECK(p.page() == Page::Confirm && !w->did("restart")); h.esc(); CHECK(p.page() == Page::Chats && !w->did("restart"));
   p.openSettings(); h.esc(); CHECK(p.page() == Page::Chats); // asked once
@@ -318,6 +319,12 @@ static void testWeb() {
   std::string secret = "0102000000000000"; // of #hiking
   for (const char *path : { "/api/state", "/api/contacts", "/api/heard", "/api/settings" }) { s = get(api, path); CHECK(s.find(secret) == std::string::npos && s.find("k7mw") == std::string::npos && s.find("<") == std::string::npos); }
   { Out o; CHECK(!api.get("/api/other", "", o) && o.s.empty()); }
+  SAME(get(api, "/api/log").c_str(), "{\"files\":[]}");
+  f.files.f["/meshcore_custom/log/2026-12-29.csv"] = std::string(3000, 'x'); f.files.f["/meshcore_custom/ui.txt"] = "hotspot_key=k7mw";
+  SAME(get(api, "/api/log").c_str(), "{\"files\":[\"2026-12-29.csv\"]}");
+  { Out o; CHECK(api.get("/api/log", "day=2026-12-29.csv", o) && o.s.size() == 3000); }
+  for (const char *q : { "day=2026-12-28.csv", "day=../ui.txt", "day=..%2Fui.txt", "day=", "x=1" }) { Out o; CHECK(!api.get("/api/log", q, o) && o.s.empty()); }
+  CHECK(get(api, "/api/state").find("\"nodes\":" + std::to_string(f.list.size())) != std::string::npos);
   { Out o; o.left = 1; api.get("/api/contacts", "", o); CHECK(o.s.size() < 3000); } // the browser went away
 
   s = get(api, "/api/state"); size_t at = s.find("\"chats\":");
@@ -327,6 +334,7 @@ static void testWeb() {
   s = get(api, "/api/chat", "id=" + id); CHECK(s.find("loud and clear") != std::string::npos && s.find("\"via\":[\"33C6\",\"A107\",\"5C01\"]") != std::string::npos);
   SAME(get(api, "/api/chat", "id=c0-00000000"), "{\"gone\":1}"); SAME(get(api, "/api/chat", "id=c99-1"), "{\"gone\":1}"); SAME(get(api, "/api/chat", ""), "{\"gone\":1}");
   auto act = [&](const std::string &form) { const char *e = api.act(form.c_str()); return std::string(e ? e : ""); };
+  SAME(act("do=settings&log=1"), ""); CHECK(f.set.log && get(api, "/api/settings").find("\"log\":1") != std::string::npos); act("do=settings&log=0");
   SAME(act("do=send&id=" + id + "&text=Za%C5%BC%C3%B3%C5%82%C4%87"), ""); CHECK(w->did("channel Zażółć"));
   CHECK(act("do=send&id=" + id + "&text=" + std::string(150, 'a')) != "" && act("do=send&id=" + id + "&text=%0A") != "" && act("do=send&id=" + id + "&text=+") != "" && act("do=send&id=" + id + "&text=%C5") != "");
   SAME(act("do=send&id=" + marta + "&text=" + std::string(160, 'b')), ""); CHECK(act("do=send&id=" + marta + "&text=" + std::string(161, 'b')) != "");

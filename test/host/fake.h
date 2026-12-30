@@ -83,6 +83,7 @@ struct Fake : Backend {
   radio::Feed &feed() override { return packets; }
   chat::Store &chats() override { return store; }
   const Trace &trace() override { return tr; }
+  chat::Files &logs() override { return files; }
   void status(Status &s) override { s = stat; s.uptime = t / 1000; }
   void settings(Settings &s) override { s = set; }
 

@@ -1,3 +1,4 @@
+#include <algorithm>
 // Tests of the hardware-independent logic: c++ -std=c++17 -Ivariants/cardputer_adv test/host/core_test.cpp && ./a.out
 #include "core/chatlog.h"
 #include "core/chatstore.h"
@@ -5,6 +6,7 @@
 #include "core/heard.h"
 #include "core/outbox.h"
 #include "core/presets.h"
+#include "core/radiolog.h"
 #include "core/netclock.h"
 #include "core/text_util.h"
 #include "core/textbox.h"
@@ -346,8 +348,60 @@ static void testClock() {
   { char t[16]; text::when(t, sizeof t, WRONG, T, 1); SAME(t, ""); CHECK(!text::known(WRONG, T) && text::known(T + 60, T) && !text::known(0, T)); }
 }
 
+struct LogFiles : chat::Files { // a card that can be pulled out
+  std::map<std::string, std::string> f;
+  bool out = false;
+  int tries = 0;
+  int32_t size(const char *p) override { return !out && f.count(p) ? (int32_t)f[p].size() : -1; }
+  int read(const char *, uint32_t, void *, size_t) override { return 0; }
+  bool append(const char *p, const void *s, size_t n) override { tries++; if (!out) f[p].append((const char *)s, n); return !out; }
+  bool remove(const char *) override { return false; }
+  void list(const char *, void (*)(void *, const char *), void *) override {}
+};
+static int commas(const std::string &s) { return (int)std::count(s.begin(), s.end(), ','); }
+
+static void testRadioLog() {
+  LogFiles c;
+  RadioLog l(c, "/log");
+  radio::PacketNote p{};
+  p.rssi = -112; p.snr4 = -37; p.type = radio::T_ADVERT; p.hops = 2; p.len = 120; p.flood = true;
+  p.from.key[0] = 0xAB; p.from.key[1] = 0x0C; p.from.len = 2; p.from.relay = true;
+  const uint32_t T0 = 1798588799; // 29 December 2026, 23:59:59 UTC
+  l.loop(T0, true, 100000); l.received(p); l.flush();
+  CHECK(c.f.empty()); // switched off
+  l.on = true;
+  l.note("start", "Plus 869.618 MHz"); l.received(p); l.sent(radio::T_GROUP, 0, 40, true, true); l.sent(radio::T_GROUP, 0, 40, true, false); l.damaged(7);
+  uint8_t key[6] = { 1, 2, 3, 4, 5, 6 };
+  l.repeated(key, 2); l.hearsUs(key, -10); l.status(-104, 71, true, 52.1, 21.25, 9, 3, 7, "ram 27 KB"); l.status(-104, 71, false, 52.1, 21.25, 9, 3, 7);
+  l.loop(T0, true, 100500); CHECK(c.tries == 2); // the first lines at once, with the heading
+  l.received(p); l.loop(T0, true, 130000); CHECK(c.tries == 2); // then together, once a minute
+  l.loop(T0 + 1, true, 131000); // midnight: they still belong to the day before
+  std::string day = c.f["/log/2026-12-29.csv"];
+  CHECK(c.f.size() == 1 && day.find(RadioLog::HEADER) == 0 && day.rfind(RadioLog::HEADER) == 0);
+  int lines = 0;
+  for (size_t at = 0, e; (e = day.find('\n', at)) != std::string::npos; at = e + 1, lines++) CHECK(commas(day.substr(at, e - at)) == 16);
+  CHECK(lines == 11 && day.back() == '\n');
+  CHECK(day.find("2026-12-29T23:59:59Z,100,rx,Advert,-112,-9.25,2,120,ab0c,,,,,,,,flood\n") != std::string::npos || day.find("2026-12-29T23:59:59Z,100,rx,Advert,-112,-9.25,2,120,AB0C,,,,,,,,flood\n") != std::string::npos);
+  CHECK(day.find(",status,,,,,,,-104,71,52.10000,21.25000,9,3,7,ram 27 KB\n") != std::string::npos && day.find(",status,,,,,,,-104,71,,,9,3,7,\n") != std::string::npos); // no old position
+  CHECK(day.find(",tx-failed,") != std::string::npos && day.find(",hears,,,-2.50,,,010203040506,") != std::string::npos);
+  l.received(p); l.flush(); CHECK(c.f.count("/log/2026-12-30.csv"));
+  // the clock is not set: no made-up date
+  LogFiles n; RadioLog m(n, "/log"); m.on = true;
+  m.loop(T0, false, 5000); m.received(p); m.loop(T0, true, 6000);
+  CHECK(n.f.size() == 1 && n.f["/log/no-clock.csv"].find("\n,5,rx,") != std::string::npos);
+  // the card is out: does not try at every packet, and goes on when it is back
+  n.out = true; n.tries = 0;
+  for (int i = 0; i < 500; i++) { m.loop(T0, true, 70000 + i * 10); m.received(p); }
+  CHECK(n.tries <= 2);
+  n.out = false; m.loop(T0, true, 200000); CHECK(n.f["/log/2026-12-29.csv"].size() > 500);
+  // a day has a limit
+  n.f["/log/2026-12-29.csv"].resize(RadioLog::FULL); m.received(p); m.flush(); CHECK(n.f["/log/2026-12-29.csv"].size() == (size_t)RadioLog::FULL);
+  CHECK(RadioLog::isName("2026-12-29.csv") && RadioLog::isName("no-clock.csv"));
+  for (const char *s : { "", ".csv", "../ui.txt", "../a.csv", "a/b.csv", "2026-12-29.csv.txt", "UI.csv" }) CHECK(!RadioLog::isName(s));
+}
+
 int main() {
-  testClock(); testText(); testEmoji(); testHeard(); testLog(); testRest(); testStore(); testOutbox(); testBox();
+  testClock(); testText(); testEmoji(); testHeard(); testLog(); testRest(); testStore(); testOutbox(); testBox(); testRadioLog();
   printf("%d checks, %d failed\n", done, bad);
   return bad ? 1 : 0;
 }

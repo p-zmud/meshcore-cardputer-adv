@@ -917,6 +917,7 @@ void App::settingValue(Set i, char *t, size_t n) {
     case Set::Gps: yes(s.gps); break;
     case Set::Sleep: yes(s.sleep); break;
     case Set::AutoAdd: yes(s.autoAdd); break;
+    case Set::Log: yes(s.log); break;
     case Set::Battery: { Status st; b.status(st); snprintf(t, n, "%u mV", st.millivolts); break; }
     default: t[0] = 0;
   }
@@ -956,6 +957,10 @@ void App::settingStep(Set i, int d) {
     case Set::Gps: flip(s.gps); break;
     case Set::Sleep: flip(s.sleep); break;
     case Set::AutoAdd: flip(s.autoAdd); break;
+    case Set::Log:
+      flip(s.log);
+      if (s.log) toast("Signals and your position are kept on the card", gfx::WARN, 5000);
+      break;
     case Set::Preset: case Set::Name: case Set::Freq: case Set::Scope: case Set::Ssid: case Set::Password: case Set::WebKey: case Set::Pin: case Set::Battery: case Set::Clock: if (d > 0) settingEnter(i); break;
     default: break;
   }

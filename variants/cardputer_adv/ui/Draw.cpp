@@ -645,7 +645,7 @@ void App::drawMenu() {
 void App::drawSettings() {
   static const char *N[] = { "You", "Name", "Position in announcements", "Time zone", "Date and time", "Radio", "Country", "Frequency", "Bandwidth", "Spreading factor", "Coding rate", "Power",
                              "Path hash size", "Region scope", "Screen", "Brightness", "Turn off after", "Colours", "Light up for messages", "Sound", "Volume", "Key clicks", "Phone and web",
-                             "Connection", "Wi-Fi network", "Wi-Fi password", "Web password", "Apps over Wi-Fi", "Bluetooth PIN", "Device", "GPS", "Sleep with screen off", "Save new stations", "Battery voltage" };
+                             "Connection", "Wi-Fi network", "Wi-Fi password", "Web password", "Apps over Wi-Fi", "Bluetooth PIN", "Device", "GPS", "Sleep with screen off", "Save new stations", "Radio log on the card", "Battery voltage" };
   static_assert(sizeof N / sizeof *N == (size_t)Set::COUNT, "a label for every setting");
   header(restartNeeded ? "Settings: restart" : "Settings");
   char t[48];

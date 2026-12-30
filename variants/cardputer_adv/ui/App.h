@@ -50,7 +50,7 @@ private:
   };
   enum class Set : uint8_t {
     HYou, Name, SharePos, Tz, Clock, HRadio, Preset, Freq, Bw, Sf, Cr, Power, Hash, Scope, HScreen, Bright, Off, Theme, Wake,
-    HSound, Volume, Clicks, HLink, Link, Ssid, Password, WebKey, Apps, Pin, HDevice, Gps, Sleep, AutoAdd, Battery, COUNT
+    HSound, Volume, Clicks, HLink, Link, Ssid, Password, WebKey, Apps, Pin, HDevice, Gps, Sleep, AutoAdd, Log, Battery, COUNT
   };
   enum class Ask : uint8_t { Setting, ChannelName, ChannelKey, RoomPassword, WifiName, WifiPassword };
 

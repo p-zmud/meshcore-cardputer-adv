@@ -1,11 +1,14 @@
 #include "CardputerDataStore.h"
 
+#include "core/radiolog.h"
+
 void CardputerDataStore::begin() {
   DataStore::begin();
   _fs->mkdir(CUSTOM_DATA_DIR);
   _fs->mkdir(HISTORY_DIR);
   _fs->mkdir(HISTORY_DIR_CHANNEL);
   _fs->mkdir(HISTORY_DIR_DIRECT);
+  _fs->mkdir(RadioLog::FOLDER);
 }
 
 bool CardputerDataStore::identitySafe() {
@@ -74,6 +77,7 @@ bool CardputerDataStore::loadUiPrefs(UiPrefs &u) {
     else if (!strcmp(line, "clicks")) u.clicks = i;
     else if (!strcmp(line, "hotspot")) u.hotspot = i;
     else if (!strcmp(line, "apps")) u.apps = i;
+    else if (!strcmp(line, "log")) u.log = i;
     else if (!strcmp(line, "find_wifi")) u.findWifi = i;
     else if (!strcmp(line, "hotspot_key") && strlen(v) >= 8) text::copy(u.hotspotKey, sizeof u.hotspotKey, v);
     else if (!strcmp(line, "mute") && u.mutedCount < UiPrefs::MUTED && text::unhex(u.muted[u.mutedCount], 16, v) == 16) u.mutedCount++;
@@ -86,7 +90,7 @@ void CardputerDataStore::saveUiPrefs(const UiPrefs &u) {
   static const char NEW[] = UI_PREFS_FILE ".new"; // complete before it replaces the old one
   File f = _fs->open(NEW, FILE_WRITE);
   if (!f) return;
-  f.printf("brightness=%u\nvolume=%u\nscreen_off=%u\nlight=%u\nwake=%u\nclicks=%u\nhotspot=%u\napps=%u\nfind_wifi=%u\nhotspot_key=%s\n", u.brightness, u.volume, u.screenOff, u.light, u.wake, u.clicks, u.hotspot, u.apps, u.findWifi, u.hotspotKey);
+  f.printf("brightness=%u\nvolume=%u\nscreen_off=%u\nlight=%u\nwake=%u\nclicks=%u\nhotspot=%u\napps=%u\nlog=%u\nfind_wifi=%u\nhotspot_key=%s\n", u.brightness, u.volume, u.screenOff, u.light, u.wake, u.clicks, u.hotspot, u.apps, u.log, u.findWifi, u.hotspotKey);
   for (int i = 0; i < u.mutedCount; i++) {
     char h[33];
     text::hex(h, u.muted[i], 16);

@@ -62,6 +62,7 @@ struct Settings {
   bool apps;       // MeshCore apps may connect over Wi-Fi. They cannot send a password, so it is off at first
   uint32_t pin; // 0: a new one at every start
   bool gps, sleep, autoAdd;
+  bool log; // what the radio hears and sends goes to the card, with the position
 };
 
 struct Status {
@@ -114,6 +115,7 @@ public:
   virtual radio::Feed &feed() = 0;
   virtual chat::Store &chats() = 0;
   virtual const Trace &trace() = 0;
+  virtual chat::Files &logs() = 0; // for reading the radio log, what waits in memory is written first
   virtual void status(Status &s) = 0;
   virtual void settings(Settings &s) = 0;
 

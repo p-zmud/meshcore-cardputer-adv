@@ -1,5 +1,6 @@
 // Serves the web page with made-up data on this computer only: web_server [port], then http://127.0.0.1:8080
 // The password is k7mw-2xpt.
+#include "core/radiolog.h"
 #include "demo.h"
 #include "web/Api.h"
 #include "web/page.h"
@@ -29,6 +30,7 @@ int main(int argc, char **argv) {
   uint8_t r[16];
   for (auto &x : r) x = rand();
   guard.begin(r);
+  for (const char *day : { "2026-12-26", "2026-12-27" }) f.files.f[std::string(RadioLog::FOLDER) + "/" + day + ".csv"] = std::string(RadioLog::HEADER) + day + "T09:00:00Z,60,rx,Advert,-101,-3.25,2,120,a1b2,,,,,,,,flood\n";
   int port = argc > 1 ? atoi(argv[1]) : 8080, s = socket(AF_INET, SOCK_STREAM, 0), on = 1;
   setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
   sockaddr_in a{};

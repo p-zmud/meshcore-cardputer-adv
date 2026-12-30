@@ -55,6 +55,21 @@ void CardputerUITask::loop() {
   keys();
   console();
   if (t - batteryAt > 5000) readBattery();
+  if (the_mesh_cp.log.on && t - logAt >= 60000) {
+    logAt = t;
+    Status s;
+    status(s);
+    char info[48];
+    int n = snprintf(info, sizeof info, "ram %u min %u KB", (unsigned)(s.freeRam / 1024), (unsigned)(ESP.getMinFreeHeap() / 1024));
+    if (web && s.link == Link::WiFi) snprintf(info + n, sizeof info - n, " wifi %d dBm", web->signal());
+    the_mesh_cp.log.status(s.noise, s.battery, s.gpsFix, s.lat, s.lon, s.received, s.sent, s.errors, info);
+  }
+  if (web && link == Link::WiFi && wifiOn != (address[0] != 0)) {
+    wifiOn = !wifiOn;
+    char info[32];
+    snprintf(info, sizeof info, wifiOn ? "on %d dBm" : "lost reason %d", wifiOn ? web->signal() : web->lostBy());
+    the_mesh_cp.log.note("wifi", info);
+  }
   if (t - refreshAt > 3000) { refreshAt = t; app.settingsChanged(); } // a phone may have changed something
 
   const UiPrefs &u = the_mesh_cp.ui;
@@ -310,6 +325,7 @@ void CardputerUITask::settings(Settings &s) {
   s.gps = p.gps_enabled;
   s.sleep = the_mesh_cp.custom.power_save;
   s.autoAdd = !(p.manual_add_contacts & 1);
+  s.log = u.log;
 }
 
 void CardputerUITask::apply(const Settings &s, bool save) {
@@ -318,6 +334,7 @@ void CardputerUITask::apply(const Settings &s, bool save) {
   text::copy(p.node_name, sizeof p.node_name, s.name);
   p.advert_loc_policy = s.sharePosition ? ADVERT_LOC_SHARE : ADVERT_LOC_NONE;
   p.tz_offset = s.tz;
+  const bool radio = p.freq != s.freq || p.bw != s.bw || p.sf != s.sf || p.cr != s.cr || p.tx_power_dbm != s.power;
   if (p.freq != s.freq || p.bw != s.bw || p.sf != s.sf || p.cr != s.cr) {
     p.freq = s.freq;
     p.bw = s.bw;
@@ -361,8 +378,15 @@ void CardputerUITask::apply(const Settings &s, bool save) {
   }
   the_mesh_cp.custom.power_save = s.sleep;
   p.manual_add_contacts = s.autoAdd ? p.manual_add_contacts & ~1 : p.manual_add_contacts | 1;
+  if (radio) the_mesh_cp.logRadio();
+  the_mesh_cp.setLog(u.log = s.log);
   if (save) the_mesh_cp.savePrefs();
   app.changed();
+}
+
+chat::Files &CardputerUITask::logs() {
+  the_mesh_cp.log.flush();
+  return the_mesh_cp.files();
 }
 
 void CardputerUITask::restartForWifi() {

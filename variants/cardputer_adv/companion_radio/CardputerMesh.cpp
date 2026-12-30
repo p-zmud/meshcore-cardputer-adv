@@ -14,6 +14,7 @@ void CardputerMesh::begin() {
   memset(_seen, 0, sizeof _seen);
   memset(_adverts, 0, sizeof _adverts);
   chats.begin();
+  setLog(ui.log);
 }
 
 bool CardputerMesh::clockSure() const { return rtc_clock.known || _clock.sure; }
@@ -38,13 +39,33 @@ void CardputerMesh::savePrefs() {
   _store.saveUiPrefs(ui);
 }
 
+void CardputerMesh::setLog(bool on) {
+  if (on == log.on) return;
+  if (!on) log.flush();
+  log.on = on;
+  if (!on) return;
+  log.loop(getRTCClock()->getCurrentTime(), clockSure(), millis());
+  _damaged = radio_driver.getPacketsRecvErrors();
+  logRadio();
+}
+
+void CardputerMesh::logRadio() {
+  const NodePrefs &p = *getNodePrefs();
+  char t[100];
+  snprintf(t, sizeof t, "%s %.3f MHz SF%u BW%g CR%u %d dBm gain %s reset %d", PLUS_VERSION, p.freq, p.sf, p.bw, p.cr, p.tx_power_dbm, radio_driver.getRxBoostedGainMode() ? "boosted" : "normal", (int)esp_reset_reason());
+  log.note("start", t);
+}
+
 void CardputerMesh::flush() {
+  log.flush();
   if (hasPendingWork()) _store.saveContacts(this, [](const ContactInfo &c) { return c.type != ADV_TYPE_NONE; });
 }
 
 void CardputerMesh::loop() {
+  log.loop(getRTCClock()->getCurrentTime(), clockSure(), millis());
   MyMesh::loop();
-  uint32_t now = millis(), clock = getRTCClock()->getCurrentTime();
+  uint32_t now = millis(), clock = getRTCClock()->getCurrentTime(), damaged = radio_driver.getPacketsRecvErrors();
+  if (damaged != _damaged) log.damaged(_damaged = damaged);
   if ((rtc_clock.known && !_clockWasKnown) || (clockSure() && !rtc_clock.sure) || clock + 60 < _lastClock) repairContacts(); // GPS, a phone, the owner or other stations have corrected it
   _clockWasKnown = rtc_clock.known;
   _lastClock = clock;
@@ -75,6 +96,7 @@ void CardputerMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len
   n.flood = p.isRouteFlood();
   n.from = radio::originOf(n.flood, n.type, p.path_len, p.path, p.payload, p.payload_len);
   feed.add(n);
+  log.received(n);
   heard.note(n.from, n.rssi, n.snr4, now);
 
   Heard &h = _raw[_nextRaw++ % 8];
@@ -83,6 +105,15 @@ void CardputerMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len
   h.path = p.path_len;
   h.rssi = rssi;
   _ui.changed();
+}
+
+void CardputerMesh::logTx(mesh::Packet *pkt, int len) {
+  MyMesh::logTx(pkt, len);
+  log.sent(pkt->getPayloadType(), pkt->getPathHashCount(), len, pkt->isRouteFlood(), true);
+}
+void CardputerMesh::logTxFail(mesh::Packet *pkt, int len) {
+  MyMesh::logTxFail(pkt, len);
+  log.sent(pkt->getPayloadType(), pkt->getPathHashCount(), len, pkt->isRouteFlood(), false);
 }
 
 mesh::DispatcherAction CardputerMesh::onRecvPacket(mesh::Packet *pkt) {
@@ -98,6 +129,7 @@ mesh::DispatcherAction CardputerMesh::onRecvPacket(mesh::Packet *pkt) {
       if (known) break;
       memcpy(s.by[s.count++], by, 3);
       chats.repeated(s.channel, s.key, s.id, by, size);
+      log.repeated(by, size);
       _ui.changed();
       break;
     }
@@ -318,6 +350,7 @@ void CardputerMesh::onControlDataRecv(mesh::Packet *packet) {
   const uint8_t *p = packet->payload;
   // reply: type, SNR at which they heard us, our tag, their key
   if (packet->payload_len < 14 || (p[0] & 0xF0) != CTL_TYPE_NODE_DISCOVER_RESP || !_discoverTag || memcmp(p + 2, &_discoverTag, 4)) return;
+  log.hearsUs(p + 6, (int8_t)p[1]);
   if (radio::Station *s = heard.find(p + 6, 6)) { s->answered = true; s->back4 = (int8_t)p[1]; }
   _ui.changed();
 }

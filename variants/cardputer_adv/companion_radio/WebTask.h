@@ -19,6 +19,8 @@ public:
   bool network(int i, Network &n) const { if (i < 0 || i >= found) return false; n = nets[i]; return true; }
   void join(const char *name, const char *password);
   Wifi wifi() const { return state; }
+  int signal() const; // of the Wi-Fi in dBm, 0: not connected
+  int lostBy() const { return reason; } // wifi_err_reason_t
   /** A new password for the page and the hotspot. Everybody has to log in again. The main loop or a request holds the lock. */
   void changeKey(const char *key, const uint8_t random[16]);
   const char *address() const { return addr; }
@@ -48,6 +50,7 @@ private:
   web::Api *api = nullptr;
   web::Guard guard;
 
+  uint32_t roomAt = 0; // when there was enough memory last
   static esp_err_t onRequest(httpd_req_t *r);
   esp_err_t answer(httpd_req_t *r);
   esp_err_t refuse(httpd_req_t *r, const char *status, const char *why);

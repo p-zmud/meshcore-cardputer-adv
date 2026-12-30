@@ -75,6 +75,7 @@ private:
   void contacts(Json &j);
   void heard(Json &j);
   void settings(Json &j);
+  bool log(const char *query, Json &j, Sink &out);
   const char *change(const char *form);
 
   struct Target { bool channel; int slot; uint8_t key[32]; char name[33]; uint8_t type; };

@@ -16,7 +16,7 @@ struct UiPrefs {
   static constexpr int MUTED = 16;
   uint8_t brightness = 7, volume = 5;
   uint16_t screenOff = 30;
-  bool light = false, wake = true, clicks = true, hotspot = false, apps = false;
+  bool light = false, wake = true, clicks = true, hotspot = false, apps = false, log = false;
   bool findWifi = false; // show the Wi-Fi networks after the next start, once
   char hotspotKey[17] = { 0 };
   uint8_t muted[MUTED][16];

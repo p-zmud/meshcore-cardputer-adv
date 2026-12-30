@@ -355,10 +355,10 @@ const SET=[['You',['name','Name','text','Everybody on the mesh sees it'],['posit
  ['Radio',['preset','Country','preset'],['freq','Frequency, MHz','number','Must be the same as in the network around you'],['bw','Bandwidth, kHz','pick',[7.8,10.4,15.6,20.8,31.25,41.7,62.5,125,250,500].map(v=>[v,v])],['sf','Spreading factor','pick',to(5,12)],['cr','Coding rate','pick',to(5,8)],['power','Power, dBm','number'],['hash','Path hash size','pick',to(1,3)],['scope','Region scope','text','Only repeaters of this region pass your messages on. Empty: all']],
  ['Screen and sound',['brightness','Brightness','pick',to(1,10)],['off','Screen off after','pick',OFF],['light','Light colours','check'],['wake','Light up for messages','check'],['volume','Volume','pick',to(0,10)],['clicks','Key clicks','check']],
  ['Phone and web',['link','Connection','pick',[[0,'Bluetooth'],[1,'Wi-Fi'],[2,'Own hotspot']],'This page works with Wi-Fi and hotspot'],['ssid','Wi-Fi network','text'],['password','Wi-Fi password','password','Stored on the card without encryption'],['webkey','Password of this page and of the hotspot','password','8 to 16 characters'],['apps','MeshCore apps over Wi-Fi','check','They connect to port 5000 without a password']],
- ['Device',['gps','GPS','check'],['sleep','Sleep with screen off','check'],['autoadd','Save new stations','check']]];
+ ['Device',['gps','GPS','check'],['sleep','Sleep with screen off','check'],['autoadd','Save new stations','check'],['log','Radio log on the card','check','Signals, noise and your position, never the text of messages']]];
 const NEEDS=['link','ssid','password','apps'];
 let conf=null;
-async function loadSettings(){head('Settings');$('body').replaceChildren(el('p',{class:'empty'},'Loading...'));try{conf=await api('/api/settings')}catch(e){return}if(S.tab==='settings')settings()}
+async function loadSettings(){head('Settings');$('body').replaceChildren(el('p',{class:'empty'},'Loading...'));try{conf=await api('/api/settings');conf.files=(await api('/api/log')).files.sort().reverse()}catch(e){return}if(S.tab==='settings')settings()}
 function settings(){
   const now={},mark=()=>{save.disabled=!Object.keys(now).length},inputs={};
   const save=el('button',{class:'main',disabled:true},'Save');
@@ -375,7 +375,7 @@ function settings(){
     if(!await act({do:'settings',...now},'webkey'in now&&conf.link===2?'Saved. Join the hotspot again with the new password':'Saved')){mark();return}
     await loadSettings();if(again&&confirm('The new connection works after a restart. Restart now?'))act({do:'restart'},'Restarting...')};
   head('Settings',save,el('button',{onclick:()=>confirm('Restart the Cardputer?')&&act({do:'restart'},'Restarting...')},'Restart'));
-  $('body').replaceChildren(...SET.map(([t,...f])=>el('div',{class:'card'},el('h2',null,t),f.map(field))));
+  $('body').replaceChildren(...SET.map(([t,...f])=>el('div',{class:'card'},el('h2',null,t),f.map(field))),...(conf.files.length?[el('div',{class:'card'},el('h2',null,'Radio log ',el('small',null,'one file per day, times in UTC')),conf.files.map(f=>el('p',null,el('a',{href:'/api/log?day='+f,download:'radio-'+f},f))))]:[]));
   inputs.preset.value=which()}
 
 // ---------------------------------------------------------------- keeping up to date
@@ -394,7 +394,7 @@ async function poll(){
     const c=S.chat&&s.chats.find(c=>c.id===S.chat);if(c&&S.msgs.length&&!!c.muted!==S.quiet)chat($('title').textContent); // muted on the device
     const t=JSON.stringify(s.trace);if(t!==lastTrace){lastTrace=t;if(S.tab==='nodes'&&S.node)node()}
     if(S.tab==='radio')await loadHeard();
-    if(++round%24===0)await loadContacts();
+    if(++round%24===0&&(S.tab==='nodes'||s.nodes!==S.contacts.length))await loadContacts(); // a long list, only when somebody needs it
   }catch(e){if(e!==0&&++misses>1){$('info').className='bad';$('info').textContent='no connection'}}
   polling=false;if($('login').hidden)timer=setTimeout(poll,document.hidden?15000:2500)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.state&&$('login').hidden){S.rev=-1;poll()}});
